@@ -1,0 +1,41 @@
+{
+  "name": "mesa-online",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mesa Online: juegos de mesa por turnos para jugar online con amigos en salas privadas",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n servidor,cliente -c blue,green \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "node scripts/dev-servidor.cjs",
+    "dev:client": "vite",
+    "build": "npm run build:client && npm run build:server",
+    "build:client": "vite build",
+    "build:server": "esbuild src/server/index.ts --bundle --platform=node --target=node20 --format=cjs --packages=external --jsx=automatic --loader:.css=empty --outfile=dist/server/index.cjs",
+    "start": "node dist/server/index.cjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "prueba:servidor": "tsx scripts/prueba-servidor.ts"
+  },
+  "dependencies": {
+    "@vitejs/plugin-react": "4.7.0",
+    "boardgame.io": "0.50.2",
+    "esbuild": "0.21.5",
+    "koa-static": "5.0.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "vite": "5.4.21"
+  },
+  "devDependencies": {
+    "@types/koa": "2.15.0",
+    "@types/koa-static": "4.0.4",
+    "@types/node": "20.17.6",
+    "@types/react": "18.3.12",
+    "@types/react-dom": "18.3.1",
+    "concurrently": "9.1.0",
+    "tsx": "^4.21.0",
+    "typescript": "5.6.3",
+    "vitest": "2.1.9"
+  }
+}

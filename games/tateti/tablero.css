@@ -1,0 +1,9 @@
+.tateti { display: flex; flex-direction: column; align-items: center; gap: 1rem; padding: 1.5rem 1rem; }
+.tateti .estado { font-size: 1.2rem; font-weight: 600; }
+.tateti .grilla { display: grid; grid-template-columns: repeat(3, min(26vw, 110px)); gap: 8px; }
+.tateti .celda {
+  aspect-ratio: 1; font-size: 3rem; border: none; border-radius: 14px; background: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .12); cursor: pointer; color: var(--tinta);
+}
+.tateti .celda:disabled { cursor: default; }
+.tateti .celda:not(:disabled):hover { background: #eef4ff; }

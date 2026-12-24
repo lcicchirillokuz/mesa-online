@@ -1,0 +1,14 @@
+# Blueprint de Render: un solo servicio web gratuito (Node) que sirve
+# la página, la API de salas y los WebSockets de las partidas.
+services:
+  - type: web
+    name: mesa-online
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/salud
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 20.18.0

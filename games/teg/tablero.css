@@ -1,0 +1,50 @@
+.teg { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: .8rem; padding: .8rem; align-items: start; }
+@media (max-width: 960px) { .teg { grid-template-columns: 1fr; } }
+.teg-mapa { background: #fff; border-radius: 14px; padding: 6px; box-shadow: 0 2px 10px rgba(20, 33, 61, .1); position: sticky; top: .5rem; }
+@media (max-width: 960px) { .teg-mapa { position: static; overflow-x: auto; } .teg-mapa svg { min-width: 640px; } }
+.teg-mapa svg { width: 100%; height: auto; display: block; user-select: none; }
+.teg .mar { fill: #dbeafe; }
+.teg .etiqueta-continente { font-size: 14px; font-weight: 800; fill: #334155; opacity: .75; letter-spacing: .02em; }
+.teg .frontera { stroke: #64748b; stroke-width: 2; opacity: .55; }
+.teg .frontera.maritima { stroke: #1d4ed8; stroke-dasharray: 6 5; opacity: .6; }
+.teg .pais .hex { stroke: rgba(0, 0, 0, .45); stroke-width: 2; transition: transform .15s; }
+.teg .pais.activo { cursor: pointer; }
+.teg .pais.activo:hover .hex { stroke: #000; stroke-width: 3; }
+.teg .pais.seleccionado .hex { stroke: #fff; stroke-width: 4; }
+.teg .pais .hex.ultimo { stroke: #111; stroke-width: 3; stroke-dasharray: 4 3; }
+.teg .anillo { fill: none; stroke: #dc2626; stroke-width: 3; stroke-dasharray: 5 4; animation: tegGira 3s linear infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes tegGira { to { transform: rotate(360deg); } }
+.teg .ejercitos { font-size: 17px; font-weight: 800; text-anchor: middle; pointer-events: none; }
+.teg .nombre-pais { font-size: 11px; font-weight: 600; text-anchor: middle; fill: #1f2937; paint-order: stroke; stroke: rgba(255, 255, 255, .85); stroke-width: 3px; pointer-events: none; }
+
+.teg-panel { display: flex; flex-direction: column; gap: .7rem; }
+.teg .bloque { background: #fff; border-radius: 14px; padding: .8rem .9rem; box-shadow: 0 2px 10px rgba(20, 33, 61, .08); }
+.teg .bloque h3 { margin: 0 0 .5rem; font-size: .95rem; }
+.teg .bloque p { margin: .3rem 0; }
+.teg .turno .etapa { font-size: .85rem; text-transform: uppercase; letter-spacing: .05em; color: var(--primario); font-weight: 700; margin-top: .3rem; }
+.teg .turno .grande { font-size: 1.15rem; font-weight: 700; margin-top: .3rem; }
+.teg .ayuda { background: #f1f5f9; border-radius: 8px; padding: .45rem .6rem; font-size: .92rem; }
+.teg .punto { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: .45rem; vertical-align: -2px; border: 1px solid rgba(0, 0, 0, .3); }
+.teg .fila { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .5rem 0; }
+.teg .acciones { display: flex; flex-direction: column; gap: .2rem; }
+.teg .cartas { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .3rem; }
+.teg .carta { display: flex; flex-direction: column; align-items: center; width: 86px; padding: .4rem .3rem; border-radius: 10px; border: 2px solid #e2e8f0; background: #fffdf5; cursor: pointer; font-size: .8rem; }
+.teg .carta .icono { font-size: 1.4rem; }
+.teg .carta small { color: var(--tenue); }
+.teg .carta.elegida { border-color: var(--primario); background: #eef4ff; transform: translateY(-2px); }
+.teg .jugadores { list-style: none; padding: 0; margin: 0; }
+.teg .jugadores li { display: flex; flex-wrap: wrap; align-items: center; padding: .35rem 0; border-bottom: 1px solid #f1f5f9; font-size: .9rem; }
+.teg .jugadores li.actual { font-weight: 700; }
+.teg .jugadores li.fuera { opacity: .5; text-decoration: line-through; }
+.teg .jugadores .nombre { flex: 1; }
+.teg .jugadores .datos { color: var(--tenue); font-size: .82rem; }
+.teg .jugadores .obj { width: 100%; color: var(--tenue); padding-left: 1.4rem; }
+.teg .log { margin: 0; padding-left: 0; list-style: none; max-height: 220px; overflow-y: auto; font-size: .82rem; color: #374151; }
+.teg .log li { margin-bottom: .25rem; padding-bottom: .25rem; border-bottom: 1px dashed #e5e7eb; }
+
+.teg .fila-dados { display: flex; align-items: center; gap: .35rem; margin: .3rem 0; }
+.teg .rol { width: 4.5rem; font-size: .8rem; color: var(--tenue); }
+.teg .dado { display: inline-grid; grid-template-columns: repeat(3, 6px); grid-template-rows: repeat(3, 6px); gap: 2px; padding: 4px; background: #fff; border: 3px solid; border-radius: 7px; }
+.teg .dado i { width: 6px; height: 6px; border-radius: 50%; background: #111; }
+.teg .dados.girando .dado { animation: tegDado .2s linear infinite; }
+@keyframes tegDado { 0% { transform: rotate(-12deg) translateY(0); } 50% { transform: rotate(12deg) translateY(-3px); } 100% { transform: rotate(-12deg) translateY(0); } }
