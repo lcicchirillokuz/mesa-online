@@ -2,6 +2,10 @@ import { useEffect, useState } from 'react';
 import { buscarJuego } from '../../games/registro';
 import { iniciarSala, infoSala, salirDeSala, type InfoSala } from './api';
 import type { Sesion } from './sesion';
+import { Icono } from './Iconos';
+
+/** Colores de los asientos (los mismos que usa Conquista para cada jugador). */
+const COLOR_ASIENTO = ['#e53935', '#1e88e5', '#43a047', '#fdd835', '#8e24aa', '#fb8c00'];
 
 export function SalaEspera({ sesion, onIniciada, onSalir }: { sesion: Sesion; onIniciada: () => void; onSalir: (aviso?: string) => void }) {
   const [sala, setSala] = useState<InfoSala | null>(null);
@@ -59,23 +63,26 @@ export function SalaEspera({ sesion, onIniciada, onSalir }: { sesion: Sesion; on
   return (
     <div className="inicio">
       <header className="marca">
-        <h1>🎲 Mesa Online</h1>
+        <div className="logo-grande">
+          <Icono nombre="dado" tam={44} />
+        </div>
+        <h1>Mesa Online</h1>
         <p>{modulo?.meta.nombre ?? sesion.juego} · sala de espera</p>
       </header>
       <section className="tarjeta destacada">
         <p>Pasales este código a tus amigos:</p>
         <div className="codigo-grande">{sesion.codigo}</div>
         <button className="boton chico" onClick={copiar}>
-          {copiado ? '¡Link copiado!' : 'Copiar link de invitación'}
+          <Icono nombre="enlace" /> {copiado ? '¡Link copiado!' : 'Copiar link de invitación'}
         </button>
       </section>
       <section className="tarjeta">
         <h2>
-          Jugadores {sala ? `(${sala.jugadores.filter((j) => j.nombre).length}/${sala.numJugadores})` : ''}
+          <Icono nombre="personas" /> Jugadores {sala ? `(${sala.jugadores.filter((j) => j.nombre).length}/${sala.numJugadores})` : ''}
         </h2>
         <ul className="asientos">
           {sala?.jugadores.map((j) => (
-            <li key={j.id} className={j.nombre ? '' : 'vacio'}>
+            <li key={j.id} className={j.nombre ? '' : 'vacio'} style={{ ['--color-asiento' as any]: COLOR_ASIENTO[Number(j.id) % COLOR_ASIENTO.length] }}>
               <span className="num">{Number(j.id) + 1}</span>
               {j.nombre ?? 'Esperando…'}
               {j.id === '0' && j.nombre && <em> (creó la sala)</em>}

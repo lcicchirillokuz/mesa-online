@@ -41,6 +41,7 @@ npm test          # corre todos los tests (vitest)
 npm run typecheck # revisa los tipos de TypeScript
 npm run build     # compila la página (dist/client) y el servidor (dist/server)
 npm start         # corre la versión compilada, todo en http://localhost:8000
+npm run generar:mapa  # vuelve a generar el mapa del mundo (games/teg/mapa-geo.ts); solo si cambiás scripts/generar-mapa.mjs
 ```
 
 Prueba de punta a punta (con el servidor corriendo en otra terminal):
@@ -130,4 +131,4 @@ Después: `npm test`, `npm run build`, probalo con dos pestañas y hacé `git pu
 - La cantidad de jugadores se elige al crear la sala y la partida empieza cuando están todos los lugares ocupados.
 - Si un jugador abandona en Conquista, sus países quedan en el mapa (se pueden conquistar) y se saltean sus turnos.
 - Reglas de Conquista simplificadas (ver PLAN.md, sección 5): sin pactos, sin el bonus de 2 ejércitos por tarjeta de país propio, sin límite de tarjetas en mano.
-- El mapa es esquemático (no geográfico real); en el celular se desplaza de costado.
+- El mapa es geográfico pero "tallado" como el tablero clásico (algunos países agrupan varios reales; ver PLAN.md, sección 8). Se puede acercar con la rueda, pellizcando o con los botones + / −, y arrastrar.

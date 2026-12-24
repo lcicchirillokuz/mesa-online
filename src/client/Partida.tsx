@@ -5,6 +5,7 @@ import { buscarJuego } from '../../games/registro';
 import { MOVIMIENTO_ABANDONAR } from '../../games/tipos';
 import { SERVIDOR, salirDeSala } from './api';
 import type { Sesion } from './sesion';
+import { Icono } from './Iconos';
 
 interface DatosMarco {
   sesion: Sesion;
@@ -67,7 +68,9 @@ function Marco(props: BoardProps<any>) {
   return (
     <div className="partida">
       <header className="barra">
-        <span className="logo">🎲 Mesa Online</span>
+        <span className="logo">
+          <Icono nombre="dado" /> Mesa Online
+        </span>
         <span className="titulo-juego">{nombreJuego}</span>
         <span className="chip">Sala {sesion.codigo}</span>
         <span className={'chip ' + (props.isConnected ? 'ok' : 'mal')}>{props.isConnected ? 'Conectado' : 'Reconectando…'}</span>
@@ -115,7 +118,7 @@ function Chat({ props, nombres }: { props: BoardProps<any>; nombres: (id: string
   return (
     <div className={'chat' + (abierto ? ' abierto' : '')}>
       <button className="chat-boton" onClick={() => setAbierto(!abierto)}>
-        💬 Chat {sinLeer > 0 && <span className="globito">{sinLeer}</span>}
+        <Icono nombre="chat" /> Chat {sinLeer > 0 && <span className="globito">{sinLeer}</span>}
       </button>
       {abierto && (
         <div className="chat-panel">

@@ -10,9 +10,12 @@
 const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://localhost:8000';
 const log = (...a) => console.log('·', ...a);
+const path = require('path');
+const DIR = process.env.CAPTURAS || '.';
+const cap = (n) => path.join(DIR, n);
 (async () => {
   const b = await chromium.launch();
-  const ctx = await b.newContext({ viewport: { width: 1366, height: 860 } });
+  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
   const errores = [];
   const A = await ctx.newPage();
   A.on('pageerror', (e) => errores.push('A ' + e.message));
@@ -20,7 +23,7 @@ const log = (...a) => console.log('·', ...a);
   await A.goto(URL);
   await A.fill('.campo input >> nth=0', 'Lorenzo');
   await A.selectOption('select', '2');
-  await A.screenshot({ path: 'captura-inicio.png' });
+  await A.screenshot({ path: cap('captura-inicio.png') });
   await A.click('text=Crear sala de Conquista');
   await A.waitForSelector('.codigo-grande');
   const codigo = (await A.textContent('.codigo-grande')).trim();
@@ -38,7 +41,7 @@ const log = (...a) => console.log('·', ...a);
   await B.click('button:has-text("Unirme")');
   await B.waitForSelector('text=sala de espera');
   await A.waitForSelector('button:has-text("Empezar partida"):not([disabled])');
-  await A.screenshot({ path: 'captura-espera.png' });
+  await A.screenshot({ path: cap('captura-espera.png') });
   await A.click('button:has-text("Empezar partida")');
   await A.waitForSelector('.teg-mapa svg');
   await B.waitForSelector('.teg-mapa svg', { timeout: 10000 });
@@ -58,7 +61,7 @@ const log = (...a) => console.log('·', ...a);
     await P.waitForSelector('text=Tu turno');
     const btn = P.locator('.teg-panel button:has-text("Todos")');
     if (await btn.count()) await btn.click();
-    await P.locator(`g.pais:has(polygon[fill="${color}"])`).first().click();
+    await P.locator(`.ficha[data-color="${color}"]`).first().click();
   }
   for (let r = 0; r < 2; r++) {
     await colocarTodo(A, colores.A);
@@ -68,7 +71,7 @@ const log = (...a) => console.log('·', ...a);
   log('colocación inicial terminada; fase de juego');
   // A incorpora todo en un país propio que tenga vecino enemigo: probamos varios.
   await A.click('.teg-panel button:has-text("Todos")');
-  const mios = A.locator(`g.pais:has(polygon[fill="${colores.A}"])`);
+  const mios = A.locator(`.ficha[data-color="${colores.A}"]`);
   const n = await mios.count();
   // elegimos el de más vecinos enemigos según el título no es trivial: clic en el primero
   await mios.nth(0).click();
@@ -76,17 +79,17 @@ const log = (...a) => console.log('·', ...a);
   // Elegir un origen de ataque válido: probar países propios hasta que aparezcan marcados.
   for (let i = 0; i < n; i++) {
     await mios.nth(i).click();
-    if (await A.locator('g.pais.marcado').count()) break;
+    if (await A.locator('.ficha.marcado').count()) break;
   }
-  const marcados = await A.locator('g.pais.marcado').count();
+  const marcados = await A.locator('.ficha.marcado').count();
   log('objetivos de ataque marcados:', marcados);
   if (marcados) {
-    await A.locator('g.pais.marcado').first().click({ force: true });
+    await A.locator('.ficha.marcado').first().click({ force: true });
     await A.waitForSelector('.dados');
     await A.waitForTimeout(800);
     log('dados:', (await A.textContent('.dados p')).trim());
   }
-  await A.screenshot({ path: 'captura-partida.png', fullPage: false });
+  await A.screenshot({ path: cap('captura-partida.png'), fullPage: false });
 
   // Chat
   await A.click('.chat-boton');
@@ -96,7 +99,7 @@ const log = (...a) => console.log('·', ...a);
   await B.click('.chat-boton');
   await B.waitForSelector('text=Hola Ana!');
   log('chat OK');
-  await B.screenshot({ path: 'captura-b.png' });
+  await B.screenshot({ path: cap('captura-b.png') });
 
   await A.click('.chat-boton');
   if (await A.locator('button:has-text("Terminar ataques")').count()) await A.click('button:has-text("Terminar ataques")');
@@ -108,16 +111,16 @@ const log = (...a) => console.log('·', ...a);
   const M = await ctx.newPage();
   await M.setViewportSize({ width: 390, height: 844 });
   await M.goto(URL);
-  await M.screenshot({ path: 'captura-movil-inicio.png' });
+  await M.screenshot({ path: cap('captura-movil-inicio.png') });
   await B.setViewportSize({ width: 390, height: 844 });
-  await B.screenshot({ path: 'captura-movil-partida.png', fullPage: true });
+  await B.screenshot({ path: cap('captura-movil-partida.png'), fullPage: true });
 
   await B.click('button:has-text("Abandonar partida")');
   await A.waitForSelector('text=¡Ganaste!', { timeout: 8000 });
   log('B abandonó y A ganó');
   await B.waitForSelector('text=Crear una sala');
   log('B volvió al inicio');
-  await A.screenshot({ path: 'captura-fin.png' });
+  await A.screenshot({ path: cap('captura-fin.png') });
   if (errores.length) throw new Error('Errores en la página: ' + errores.join(' | '));
   log('SIN ERRORES DE JAVASCRIPT');
   await b.close();

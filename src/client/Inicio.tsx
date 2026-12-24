@@ -2,6 +2,13 @@ import { useState } from 'react';
 import { JUEGOS } from '../../games/registro';
 import { crearSala, normalizarCodigo, unirseSala } from './api';
 import { nombreGuardado, type Sesion } from './sesion';
+import { Icono } from './Iconos';
+
+/** Ícono y color de cada juego en la lista. */
+const ESTILO_JUEGO: Record<string, { icono: string; fondo: string }> = {
+  teg: { icono: 'globo_mundo', fondo: 'linear-gradient(145deg, #e5533d, #8e1f14)' },
+  tateti: { icono: 'grilla', fondo: 'linear-gradient(145deg, #3b82f6, #1e3a8a)' },
+};
 
 export function Inicio({
   aviso,
@@ -48,7 +55,10 @@ export function Inicio({
   return (
     <div className="inicio">
       <header className="marca">
-        <h1>🎲 Mesa Online</h1>
+        <div className="logo-grande">
+          <Icono nombre="dado" tam={44} />
+        </div>
+        <h1>Mesa Online</h1>
         <p>Juegos de mesa por turnos con amigos, en salas privadas.</p>
       </header>
       {aviso && <div className="aviso">{aviso}</div>}
@@ -80,10 +90,20 @@ export function Inicio({
 
       <div className="columnas">
         <section className="tarjeta">
-          <h2>Crear una sala</h2>
+          <h2>
+            <Icono nombre="play" /> Crear una sala
+          </h2>
           <div className="lista-juegos">
             {JUEGOS.map((j) => (
-              <button key={j.meta.id} className={'juego' + (j.meta.id === juegoId ? ' elegido' : '')} onClick={() => elegirJuego(j.meta.id)}>
+              <button
+                key={j.meta.id}
+                className={'juego' + (j.meta.id === juegoId ? ' elegido' : '')}
+                onClick={() => elegirJuego(j.meta.id)}
+                style={{ ['--fondo-icono' as any]: ESTILO_JUEGO[j.meta.id]?.fondo }}
+              >
+                <span className="juego-icono">
+                  <Icono nombre={ESTILO_JUEGO[j.meta.id]?.icono ?? 'dado'} tam={30} />
+                </span>
                 <strong>{j.meta.nombre}</strong>
                 <small>{j.meta.descripcion}</small>
                 <small className="tenue">
@@ -110,7 +130,9 @@ export function Inicio({
         </section>
 
         <section className="tarjeta">
-          <h2>Unirme con un código</h2>
+          <h2>
+            <Icono nombre="enlace" /> Unirme con un código
+          </h2>
           <label className="campo">
             <span>Código de 5 letras</span>
             <input

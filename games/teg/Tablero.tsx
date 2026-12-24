@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { BoardProps } from 'boardgame.io/react';
-import { CONTINENTES, FRONTERAS, IDS_PAISES, NOMBRE_SIMBOLO, PAISES, sonLimitrofes, type ContinenteId } from './datos';
-import { ALTO_MAPA, ANCHO_MAPA, COLOR_CONTINENTE, CONEXIONES_VUELTA, ETIQUETA_CONTINENTE, NOMBRE_ARRIBA, POSICIONES } from './mapa';
+import { CONTINENTES, IDS_PAISES, NOMBRE_SIMBOLO, PAISES, sonLimitrofes } from './datos';
+import { COLOR_CONTINENTE } from './mapa';
+import Mapa from './MapaMundo';
 import { PAISES_OBJETIVO_COMUN, buscarCanje, esCanjeValido, infoColor, paisesDe, valorCanje, type EstadoTEG } from './reglas';
 import { disponiblesParaReagrupar } from './juego';
+import { Icono } from '../../src/client/Iconos';
 import './tablero.css';
 
 const NOMBRE_ETAPA: Record<EstadoTEG['etapa'], string> = {
@@ -13,16 +15,12 @@ const NOMBRE_ETAPA: Record<EstadoTEG['etapa'], string> = {
   reagrupar: 'Reagrupar',
 };
 
-const ICONO_SIMBOLO: Record<string, string> = { galeon: '⛵', canon: '💣', globo: '🎈', comodin: '⭐' };
 
-function hexagono(cx: number, cy: number, r: number) {
-  const pts = [];
-  for (let i = 0; i < 6; i++) {
-    const a = (Math.PI / 3) * i + Math.PI / 6;
-    pts.push(`${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`);
-  }
-  return pts.join(' ');
-}
+const PASOS: Array<{ id: EstadoTEG['etapa']; nombre: string; icono: string }> = [
+  { id: 'incorporar', nombre: 'Incorporar', icono: 'escudo' },
+  { id: 'atacar', nombre: 'Atacar', icono: 'espadas' },
+  { id: 'reagrupar', nombre: 'Reagrupar', icono: 'flechas' },
+];
 
 export default function TableroConquista({ G, ctx, moves, playerID, matchData }: BoardProps<EstadoTEG>) {
   const yo = playerID ?? '';
@@ -122,99 +120,68 @@ export default function TableroConquista({ G, ctx, moves, playerID, matchData }:
 
   const ultimo = G.ultimoAtaque;
 
+  // Qué países se pueden tocar ahora (el resto se ve apagado)
+  const validos = useMemo(() => {
+    if (!miTurno) return null;
+    const mios = IDS_PAISES.filter((id) => G.paises[id].dueno === yo);
+    if (G.etapa === 'colocacion' || G.etapa === 'incorporar') return G.porColocar > 0 ? new Set(mios) : null;
+    if (G.etapa === 'atacar') return new Set([...mios.filter(puedeSerOrigenAtaque), ...objetivosAtaque]);
+    if (G.etapa === 'reagrupar') return new Set([...mios.filter((id) => disponiblesParaReagrupar(G, id) > 0), ...destinosReagrupe]);
+    return null;
+  }, [G, yo, miTurno, objetivosAtaque, destinosReagrupe]);
+
+  const seleccion = [origen, destino].filter((x): x is string => !!x);
+  const iPaso = PASOS.findIndex((p) => p.id === G.etapa);
+  const yoInfo = G.jugadores[yo];
+  const rondaInicial = (G.jugadores[ctx.currentPlayer]?.rondasIniciales ?? 0) + 1;
+
   return (
     <div className="teg">
       <div className="teg-mapa">
-        <svg viewBox={`0 0 ${ANCHO_MAPA} ${ALTO_MAPA}`} role="img" aria-label="Mapa del mundo">
-          <defs>
-            <filter id="brillo" x="-50%" y="-50%" width="200%" height="200%">
-              <feGaussianBlur stdDeviation="4" result="b" />
-              <feMerge>
-                <feMergeNode in="b" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-          </defs>
-          <rect width={ANCHO_MAPA} height={ALTO_MAPA} className="mar" rx="14" />
-          {/* manchas de continentes */}
-          {(Object.keys(CONTINENTES) as ContinenteId[]).map((c) => (
-            <g key={c} opacity={0.55} fill={COLOR_CONTINENTE[c]}>
-              {IDS_PAISES.filter((id) => PAISES[id].continente === c).map((id) => (
-                <circle key={id} cx={POSICIONES[id][0]} cy={POSICIONES[id][1]} r={44} />
-              ))}
-            </g>
-          ))}
-          {(Object.keys(CONTINENTES) as ContinenteId[]).map((c) => (
-            <text key={c} x={ETIQUETA_CONTINENTE[c][0]} y={ETIQUETA_CONTINENTE[c][1]} className="etiqueta-continente">
-              {CONTINENTES[c].nombre} · +{CONTINENTES[c].bonus}
-            </text>
-          ))}
-          {/* fronteras */}
-          {FRONTERAS.map(([a, b, extra]) => {
-            const esVuelta = CONEXIONES_VUELTA.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
-            const [x1, y1] = POSICIONES[a];
-            const [x2, y2] = POSICIONES[b];
-            const cls = 'frontera' + (extra?.mar ? ' maritima' : '');
-            if (esVuelta) {
-              const [izq, der] = x1 < x2 ? [POSICIONES[a], POSICIONES[b]] : [POSICIONES[b], POSICIONES[a]];
-              const ym = (izq[1] + der[1]) / 2;
-              return (
-                <g key={a + b}>
-                  <line x1={izq[0]} y1={izq[1]} x2={0} y2={ym} className={cls} />
-                  <line x1={der[0]} y1={der[1]} x2={ANCHO_MAPA} y2={ym} className={cls} />
-                </g>
-              );
-            }
-            return <line key={a + b} x1={x1} y1={y1} x2={x2} y2={y2} className={cls} />;
-          })}
-          {/* países */}
-          {IDS_PAISES.map((id) => {
-            const [x, y] = POSICIONES[id];
-            const p = G.paises[id];
-            const col = color(p.dueno);
-            const sel = id === origen || id === destino;
-            const marcado = objetivosAtaque.includes(id) || destinosReagrupe.includes(id);
-            const ultimoAfectado = ultimo && (ultimo.desde === id || ultimo.hacia === id);
-            return (
-              <g
-                key={id}
-                className={'pais' + (miTurno ? ' activo' : '') + (sel ? ' seleccionado' : '') + (marcado ? ' marcado' : '')}
-                onClick={() => clickPais(id)}
-              >
-                <title>
-                  {PAISES[id].nombre} ({CONTINENTES[PAISES[id].continente].nombre}) — {nombre(p.dueno)}, {p.ejercitos} ejército(s)
-                </title>
-                {marcado && <circle cx={x} cy={y} r={31} className="anillo" />}
-                <polygon
-                  points={hexagono(x, y, 25)}
-                  fill={col.hex}
-                  className={'hex' + (ultimoAfectado ? ' ultimo' : '')}
-                  filter={sel ? 'url(#brillo)' : undefined}
-                />
-                <text x={x} y={y + 6} className="ejercitos" fill={col.texto}>
-                  {p.ejercitos}
-                </text>
-                <text x={x} y={NOMBRE_ARRIBA.has(id) ? y - 30 : y + 38} className="nombre-pais">
-                  {PAISES[id].nombre}
-                </text>
-              </g>
-            );
-          })}
-        </svg>
+        <Mapa
+          paises={G.paises}
+          colorDe={color}
+          nombreDe={nombre}
+          interactivo={miTurno}
+          seleccion={seleccion}
+          objetivos={[...objetivosAtaque, ...destinosReagrupe]}
+          validos={validos}
+          ultimo={ultimo ? { desde: ultimo.desde, hacia: ultimo.hacia, id: ultimo.id } : null}
+          onClickPais={clickPais}
+        />
       </div>
 
       <aside className="teg-panel">
-        <section className="bloque turno">
-          <div>
-            <span className="punto" style={{ background: color(ctx.currentPlayer).hex }} />
-            <strong>{miTurno ? 'Tu turno' : `Turno de ${nombre(ctx.currentPlayer)}`}</strong>
+        <section className={'bloque turno' + (miTurno ? ' mio' : '')} style={{ ['--color-turno' as any]: color(ctx.currentPlayer).hex }}>
+          <div className="turno-cabeza">
+            <span className="ficha-mini" style={{ background: color(ctx.currentPlayer).hex }} />
+            <div>
+              <strong className="turno-quien">{miTurno ? 'Tu turno' : `Turno de ${nombre(ctx.currentPlayer)}`}</strong>
+              <div className="etapa">{NOMBRE_ETAPA[G.etapa]}{G.etapa === 'colocacion' && ` · ronda ${Math.min(rondaInicial, 2)} de 2`}</div>
+            </div>
           </div>
-          <div className="etapa">{NOMBRE_ETAPA[G.etapa]}</div>
-          {(G.etapa === 'colocacion' || G.etapa === 'incorporar') && <div className="grande">Ejércitos para poner: {G.porColocar}</div>}
+
+          {G.etapa !== 'colocacion' && (
+            <ol className="pasos" aria-label="Etapas del turno">
+              {PASOS.map((p, i) => (
+                <li key={p.id} className={i === iPaso ? 'actual' : i < iPaso ? 'hecho' : ''}>
+                  <span className="paso-icono"><Icono nombre={p.icono} /></span>
+                  <span className="paso-nombre">{p.nombre}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+
+          {(G.etapa === 'colocacion' || G.etapa === 'incorporar') && (
+            <div className="reserva">
+              <span className="reserva-num">{G.porColocar}</span>
+              <span className="reserva-texto">ejércitos para poner</span>
+            </div>
+          )}
           {ayuda && <p className="ayuda">{ayuda}</p>}
 
           {miTurno && (G.etapa === 'colocacion' || G.etapa === 'incorporar') && G.porColocar > 0 && (
-            <div className="fila">
+            <div className="fila segmentos">
               <span>Poner de a:</span>
               {([1, 5, 0] as const).map((n) => (
                 <button key={n} className={'boton chico' + (paso === n ? ' primario' : '')} onClick={() => setPaso(n)}>
@@ -225,13 +192,13 @@ export default function TableroConquista({ G, ctx, moves, playerID, matchData }:
           )}
           {miTurno && G.etapa === 'incorporar' && G.porColocar === 0 && (
             <button className="boton primario" onClick={() => moves.terminarIncorporacion()}>
-              Pasar al ataque
+              <Icono nombre="espadas" /> Pasar al ataque
             </button>
           )}
           {miTurno && G.etapa === 'atacar' && (
             <div className="acciones">
               {G.conquista && (
-                <div className="fila">
+                <div className="fila conquista">
                   <span>¿Pasar más ejércitos a {PAISES[G.conquista.hacia].nombre}?</span>
                   {Array.from({ length: G.conquista.maxExtra }, (_, i) => i + 1).map((n) => (
                     <button key={n} className="boton chico primario" onClick={() => moves.moverTrasConquista(n)}>
@@ -241,8 +208,8 @@ export default function TableroConquista({ G, ctx, moves, playerID, matchData }:
                 </div>
               )}
               {origen && destino && G.paises[destino].dueno !== yo && G.paises[origen].ejercitos >= 2 && (
-                <button className="boton" onClick={() => moves.atacar(origen, destino)}>
-                  Atacar de nuevo {PAISES[destino].nombre}
+                <button className="boton ataque" onClick={() => moves.atacar(origen, destino)}>
+                  <Icono nombre="dado" /> Atacar de nuevo {PAISES[destino].nombre}
                 </button>
               )}
               <button className="boton primario" onClick={() => moves.terminarAtaque()}>
@@ -256,14 +223,14 @@ export default function TableroConquista({ G, ctx, moves, playerID, matchData }:
           {miTurno && G.etapa === 'reagrupar' && (
             <div className="acciones">
               {origen && destino && dispReagrupe > 0 && (
-                <div className="fila">
+                <div className="fila mover">
                   <span>
                     Mover de {PAISES[origen].nombre} a {PAISES[destino].nombre}:
                   </span>
                   <button className="boton chico" onClick={() => setCantidad(Math.max(1, cantidad - 1))}>
                     −
                   </button>
-                  <strong>{Math.min(cantidad, dispReagrupe)}</strong>
+                  <strong className="cantidad">{Math.min(cantidad, dispReagrupe)}</strong>
                   <button className="boton chico" onClick={() => setCantidad(Math.min(dispReagrupe, cantidad + 1))}>
                     +
                   </button>
@@ -291,28 +258,36 @@ export default function TableroConquista({ G, ctx, moves, playerID, matchData }:
 
         {ultimo && <Dados ataque={ultimo} nombrePais={(id) => PAISES[id].nombre} colorA={color(ultimo.atacante).hex} colorD={color(ultimo.defensor).hex} />}
 
-        <section className="bloque">
-          <h3>Tu objetivo secreto</h3>
-          <p>{G.jugadores[yo]?.objetivo?.descripcion ?? '—'}</p>
-          {G.jugadores[yo]?.objetivo?.tipo === 'destruir' && (
-            <p className="tenue">Si a ese ejército lo elimina otro jugador, te queda el objetivo común.</p>
-          )}
+        <section className="bloque mision">
+          <h3><Icono nombre="diana" /> Tu objetivo secreto</h3>
+          <p className="objetivo-texto">{yoInfo?.objetivo?.descripcion ?? '—'}</p>
+          {yoInfo?.objetivo?.tipo === 'destruir' && <p className="tenue">Si a ese ejército lo elimina otro jugador, te queda el objetivo común.</p>}
           <p className="tenue">Objetivo común: ocupar {PAISES_OBJETIVO_COMUN} países.</p>
         </section>
 
         <section className="bloque">
           <h3>
-            Tus tarjetas ({misCartas.length}) <span className="tenue">· próximo canje: {proximoCanje}</span>
+            <Icono nombre="cartas" /> Tus tarjetas ({misCartas.length}) <span className="tenue">· próximo canje: +{proximoCanje}</span>
           </h3>
           {misCartas.length === 0 && <p className="tenue">Ganás una tarjeta al terminar un turno en el que conquistaste algún país.</p>}
           <div className="cartas">
-            {misCartas.map((k, i) => (
-              <button key={k.pais + i} className={'carta' + (elegidas.includes(i) ? ' elegida' : '')} onClick={() => alternarCarta(i)}>
-                <span className="icono">{ICONO_SIMBOLO[k.simbolo]}</span>
-                <span>{PAISES[k.pais].nombre}</span>
-                <small>{NOMBRE_SIMBOLO[k.simbolo]}</small>
-              </button>
-            ))}
+            {misCartas.map((k, i) => {
+              const cont = PAISES[k.pais].continente;
+              return (
+                <button
+                  key={k.pais + i}
+                  className={'carta simbolo-' + k.simbolo + (elegidas.includes(i) ? ' elegida' : '')}
+                  style={{ ['--color-cont' as any]: COLOR_CONTINENTE[cont] }}
+                  onClick={() => alternarCarta(i)}
+                  title={`${PAISES[k.pais].nombre} (${CONTINENTES[cont].nombre}) — ${NOMBRE_SIMBOLO[k.simbolo]}`}
+                >
+                  <span className="carta-banda">{CONTINENTES[cont].nombre}</span>
+                  <span className="icono"><Icono nombre={k.simbolo} tam="2.1rem" /></span>
+                  <span className="carta-pais">{PAISES[k.pais].nombre}</span>
+                  <small>{NOMBRE_SIMBOLO[k.simbolo]}</small>
+                </button>
+              );
+            })}
           </div>
           {misCartas.length >= 3 && (
             <button
@@ -324,26 +299,45 @@ export default function TableroConquista({ G, ctx, moves, playerID, matchData }:
               Canjear 3 tarjetas (+{proximoCanje})
             </button>
           )}
-          {misCartas.length >= 3 && <p className="tenue">Elegí 3 iguales o 3 distintas (⭐ = comodín). Se canjea al incorporar.</p>}
+          {misCartas.length >= 3 && <p className="tenue">Elegí 3 iguales o 3 distintas (la estrella es comodín). Se canjea al incorporar.</p>}
         </section>
 
         <section className="bloque">
-          <h3>Jugadores</h3>
+          <h3><Icono nombre="personas" /> Jugadores</h3>
           <ul className="jugadores">
             {ctx.playOrder.map((p) => {
               const j = G.jugadores[p];
               const mios = paisesDe(G, p);
               const ej = mios.reduce((s, id) => s + G.paises[id].ejercitos, 0);
               return (
-                <li key={p} className={(j.eliminado || j.abandono ? 'fuera' : '') + (p === ctx.currentPlayer ? ' actual' : '')}>
-                  <span className="punto" style={{ background: color(p).hex }} />
+                <li
+                  key={p}
+                  className={(j.eliminado || j.abandono ? 'fuera' : '') + (p === ctx.currentPlayer ? ' actual' : '')}
+                  style={{ ['--color-jugador' as any]: color(p).hex }}
+                >
+                  <span className="ficha-mini" style={{ background: color(p).hex }} />
                   <span className="nombre">
                     {nombre(p)}
                     {p === yo && ' (vos)'}
                   </span>
                   <span className="datos">
-                    {j.eliminado ? 'eliminado' : j.abandono ? 'abandonó' : `${mios.length} países · ${ej} ej. · ${j.cantidadCartas} tarj.`}
+                    {j.eliminado ? (
+                      'eliminado'
+                    ) : j.abandono ? (
+                      'abandonó'
+                    ) : (
+                      <>
+                        <span title="países"><Icono nombre="mapa" /> {mios.length}</span>
+                        <span title="ejércitos"><Icono nombre="escudo" /> {ej}</span>
+                        <span title="tarjetas"><Icono nombre="cartas" /> {j.cantidadCartas}</span>
+                      </>
+                    )}
                   </span>
+                  {!j.eliminado && !j.abandono && (
+                    <span className="barra-dominio" aria-hidden>
+                      <i style={{ width: `${(mios.length / 50) * 100}%` }} />
+                    </span>
+                  )}
                   {ctx.gameover && j.objetivo && <small className="obj">{j.objetivo.descripcion}</small>}
                 </li>
               );
@@ -353,7 +347,7 @@ export default function TableroConquista({ G, ctx, moves, playerID, matchData }:
         </section>
 
         <section className="bloque">
-          <h3>Registro</h3>
+          <h3><Icono nombre="pergamino" /> Registro</h3>
           <ul className="log">
             {[...G.log].reverse().slice(0, 40).map((l) => (
               <li key={l.n}>{l.texto}</li>
@@ -367,9 +361,9 @@ export default function TableroConquista({ G, ctx, moves, playerID, matchData }:
 
 const PUNTOS: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 
-function Dado({ valor, color }: { valor: number; color: string }) {
+function Dado({ valor, color, gana, demora }: { valor: number; color: string; gana?: boolean; demora: number }) {
   return (
-    <span className="dado" style={{ borderColor: color }}>
+    <span className={'dado' + (gana === true ? ' gana' : gana === false ? ' pierde' : '')} style={{ ['--color-dado' as any]: color, animationDelay: `${demora}ms` }}>
       {Array.from({ length: 9 }, (_, i) => (
         <i key={i} style={{ visibility: PUNTOS[valor]?.includes(i) ? 'visible' : 'hidden' }} />
       ))}
@@ -392,11 +386,11 @@ function Dados({
   const [falsos, setFalsos] = useState<number[]>([]);
   useEffect(() => {
     setGirando(true);
-    const t = setInterval(() => setFalsos(Array.from({ length: 6 }, () => 1 + Math.floor(Math.random() * 6))), 80);
+    const t = setInterval(() => setFalsos(Array.from({ length: 6 }, () => 1 + Math.floor(Math.random() * 6))), 90);
     const fin = setTimeout(() => {
       clearInterval(t);
       setGirando(false);
-    }, 650);
+    }, 750);
     return () => {
       clearInterval(t);
       clearTimeout(fin);
@@ -404,27 +398,31 @@ function Dados({
   }, [ataque.id]);
   const valorA = (i: number) => (girando ? falsos[i] ?? 1 : ataque.dadosAtaque[i]);
   const valorD = (i: number) => (girando ? falsos[i + 3] ?? 1 : ataque.dadosDefensa[i]);
+  // Se comparan de mayor a menor (vienen ordenados): gana el ataque solo si saca más.
+  const pares = Math.min(ataque.dadosAtaque.length, ataque.dadosDefensa.length);
+  const resultadoA = (i: number) => (girando || i >= pares ? undefined : ataque.dadosAtaque[i] > ataque.dadosDefensa[i]);
+  const resultadoD = (i: number) => (girando || i >= pares ? undefined : ataque.dadosAtaque[i] <= ataque.dadosDefensa[i]);
   return (
     <section className={'bloque dados' + (girando ? ' girando' : '')}>
       <h3>
-        Último ataque: {nombrePais(ataque.desde)} → {nombrePais(ataque.hacia)}
+        <Icono nombre="dado" /> {nombrePais(ataque.desde)} <span className="flecha">→</span> {nombrePais(ataque.hacia)}
       </h3>
       <div className="fila-dados">
         <span className="rol">Ataca</span>
         {ataque.dadosAtaque.map((_, i) => (
-          <Dado key={i} valor={valorA(i)} color={colorA} />
+          <Dado key={i} valor={valorA(i)} color={colorA} gana={resultadoA(i)} demora={i * 70} />
         ))}
       </div>
       <div className="fila-dados">
         <span className="rol">Defiende</span>
         {ataque.dadosDefensa.map((_, i) => (
-          <Dado key={i} valor={valorD(i)} color={colorD} />
+          <Dado key={i} valor={valorD(i)} color={colorD} gana={resultadoD(i)} demora={i * 70 + 40} />
         ))}
       </div>
       {!girando && (
-        <p>
-          Atacante pierde {ataque.perdidasAtaque}, defensor pierde {ataque.perdidasDefensa}.
-          {ataque.conquistado && <strong> ¡País conquistado!</strong>}
+        <p className="resultado-dados">
+          Atacante pierde <b>{ataque.perdidasAtaque}</b>, defensor pierde <b>{ataque.perdidasDefensa}</b>.
+          {ataque.conquistado && <strong className="conquistado"> ¡País conquistado!</strong>}
         </p>
       )}
     </section>

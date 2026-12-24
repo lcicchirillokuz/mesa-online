@@ -1,9 +1,25 @@
-.tateti { display: flex; flex-direction: column; align-items: center; gap: 1rem; padding: 1.5rem 1rem; }
-.tateti .estado { font-size: 1.2rem; font-weight: 600; }
-.tateti .grilla { display: grid; grid-template-columns: repeat(3, min(26vw, 110px)); gap: 8px; }
-.tateti .celda {
-  aspect-ratio: 1; font-size: 3rem; border: none; border-radius: 14px; background: #fff;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, .12); cursor: pointer; color: var(--tinta);
+.tateti { display: flex; flex-direction: column; align-items: center; gap: 1.1rem; padding: 2rem 1rem; }
+.tateti .estado { font-size: 1.25rem; font-weight: 800; margin: 0; padding: .45rem 1.1rem; border-radius: 99px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .1); }
+.tateti .estado.mio { border-color: rgba(243, 196, 107, .7); color: #ffe3a8; box-shadow: 0 0 20px rgba(243, 196, 107, .2); }
+.tateti .grilla {
+  display: grid; grid-template-columns: repeat(3, min(26vw, 118px)); gap: 10px; padding: 12px; border-radius: 22px;
+  background: linear-gradient(180deg, #1b2a4a, #101a30); border: 1px solid rgba(255, 255, 255, .1);
+  box-shadow: 0 20px 40px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .08);
 }
+.tateti .celda {
+  aspect-ratio: 1; padding: 12%; border: 1px solid rgba(255, 255, 255, .08); border-radius: 16px; cursor: pointer;
+  background: radial-gradient(circle at 35% 30%, #22345a, #142038); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .35), inset 0 2px 0 rgba(255, 255, 255, .06);
+  transition: transform .1s, background .15s;
+}
+.tateti .celda svg { width: 100%; height: 100%; display: block; overflow: visible; }
 .tateti .celda:disabled { cursor: default; }
-.tateti .celda:not(:disabled):hover { background: #eef4ff; }
+.tateti .celda:not(:disabled):hover { background: radial-gradient(circle at 35% 30%, #2d4675, #19284a); transform: translateY(-2px); }
+.tateti .celda.ganadora { background: radial-gradient(circle at 35% 30%, #5a4720, #2c2410); border-color: rgba(243, 196, 107, .8); box-shadow: 0 0 22px rgba(243, 196, 107, .45); }
+.tateti .marca-x path { fill: none; stroke: #ff6b5e; stroke-width: 13; stroke-linecap: round; stroke-dasharray: 80; stroke-dashoffset: 80; animation: tatetiTrazo .25s ease-out forwards; filter: drop-shadow(0 0 6px rgba(255, 107, 94, .6)); }
+.tateti .marca-x path + path { animation-delay: .15s; }
+.tateti .marca-o circle { fill: none; stroke: #5fb4ff; stroke-width: 12; stroke-linecap: round; stroke-dasharray: 170; stroke-dashoffset: 170; animation: tatetiTrazo .35s ease-out forwards; filter: drop-shadow(0 0 6px rgba(95, 180, 255, .6)); transform: rotate(-90deg); transform-origin: 50% 50%; }
+@keyframes tatetiTrazo { to { stroke-dashoffset: 0; } }
+.tateti .jugadores-tateti { display: flex; gap: .8rem; align-items: center; margin: 0; font-weight: 700; }
+.tateti .jx { color: #ff8a80; }
+.tateti .jo { color: #8cc8ff; }
+.tateti .vs { color: var(--tenue); font-size: .8rem; text-transform: uppercase; }

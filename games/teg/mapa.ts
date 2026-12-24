@@ -1,87 +1,66 @@
-/** Posiciones del mapa esquemático (viewBox 1000 x 572), ubicadas a grandes rasgos según la geografía. */
-export const POSICIONES: Record<string, [number, number]> = {
-  'alaska': [50, 142],
-  'yukon': [120, 104],
-  'canada': [190, 77],
-  'groenlandia': [360, 112],
-  'labrador': [278, 62],
-  'terranova': [252, 120],
-  'nueva-york': [205, 182],
-  'oregon': [110, 187],
-  'california': [130, 250],
-  'mexico': [190, 307],
-  'colombia': [240, 357],
-  'peru': [225, 422],
-  'brasil': [305, 397],
-  'chile': [185, 487],
-  'argentina': [250, 487],
-  'uruguay': [318, 462],
-  'islandia': [425, 127],
-  'gran-bretana': [430, 194],
-  'suecia': [520, 82],
-  'rusia': [595, 137],
-  'alemania': [512, 192],
-  'polonia': [578, 207],
-  'francia': [462, 254],
-  'espana': [400, 294],
-  'italia': [525, 280],
-  'sahara': [440, 377],
-  'egipto': [545, 352],
-  'etiopia': [520, 432],
-  'zaire': [450, 452],
-  'sudafrica': [495, 522],
-  'madagascar': [600, 482],
-  'aral': [665, 92],
-  'tartaria': [738, 64],
-  'taimir': [812, 64],
-  'siberia': [795, 132],
-  'kamchatka': [890, 84],
-  'japon': [955, 157],
-  'mongolia': [725, 157],
-  'iran': [690, 220],
-  'gobi': [770, 250],
-  'china': [855, 180],
-  'india': [795, 314],
-  'malasia': [878, 284],
-  'turquia': [640, 277],
-  'israel': [625, 357],
-  'arabia': [692, 367],
-  'sumatra': [790, 394],
-  'borneo': [890, 367],
-  'java': [955, 427],
-  'australia': [880, 477],
-};
+/**
+ * Ayudas de dibujo del mapa de Conquista (solo pantalla, nada de reglas).
+ * Las formas de los países están en `mapa-geo.ts` (generado por scripts/generar-mapa.mjs).
+ */
+import type { ContinenteId } from './datos';
 
-export const ANCHO_MAPA = 1000;
-export const ALTO_MAPA = 572;
+export { ALTO_MAPA, ANCHO_MAPA, FORMAS, COSTAS, ECUADOR, FRONTERAS_INTERNAS, FRONTERAS_CONTINENTES, GRILLA, SE_TOCAN } from './mapa-geo';
 
-/** Conexiones marítimas que "dan la vuelta al mundo": se dibujan saliendo por los bordes. */
-export const CONEXIONES_VUELTA = [
+/** Conexiones marítimas que "dan la vuelta al mundo": se dibujan saliendo por los bordes del mapa. */
+export const CONEXIONES_VUELTA: Array<[string, string]> = [
   ['alaska', 'kamchatka'],
   ['australia', 'chile'],
 ];
 
-export const COLOR_CONTINENTE: Record<string, string> = {
-  americaNorte: '#f4d58d',
-  americaSur: '#b5e48c',
-  europa: '#a9def9',
-  asia: '#f9c6c9',
-  africa: '#f6bd60',
-  oceania: '#cdb4db',
+/** Dónde va el cartel de cada continente (en el océano), en coordenadas del mapa. */
+export const ETIQUETA_CONTINENTE: Record<ContinenteId, [number, number]> = {
+  americaNorte: [215, 640],
+  americaSur: [330, 830],
+  europa: [735, 470],
+  asia: [1840, 570],
+  africa: [835, 760],
+  oceania: [1605, 955],
 };
 
-/** Dónde va el cartel de cada continente. */
-export const ETIQUETA_CONTINENTE: Record<string, [number, number]> = {
-  americaNorte: [20, 24],
-  americaSur: [30, 552],
-  europa: [370, 40],
-  asia: [628, 24],
-  africa: [355, 552],
-  oceania: [760, 545],
+/** Color de acento de cada continente (bordes de cartas, etiquetas). */
+export const COLOR_CONTINENTE: Record<ContinenteId, string> = {
+  americaNorte: '#f4c95d',
+  americaSur: '#8bd17c',
+  europa: '#7cc6f2',
+  asia: '#f29e9e',
+  africa: '#f6a94b',
+  oceania: '#c59be3',
 };
 
-/** Países cuyo nombre va arriba del hexágono (para que no se pisen en zonas apretadas). */
-export const NOMBRE_ARRIBA = new Set([
-  'labrador', 'tartaria', 'taimir', 'kamchatka', 'aral', 'suecia', 'canada', 'yukon',
-  'islandia', 'alemania', 'rusia', 'mongolia', 'groenlandia', 'alaska',
-]);
+// ------------------------------------------------------------------ colores
+function aRGB(hex: string): [number, number, number] {
+  const h = hex.replace('#', '');
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
+}
+function aHex([r, g, b]: number[]) {
+  return '#' + [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+}
+/** Mezcla un color con otro (t = 0 → el primero, t = 1 → el segundo). */
+export function mezclar(hex: string, con: string, t: number) {
+  const a = aRGB(hex);
+  const b = aRGB(con);
+  return aHex(a.map((v, i) => v + (b[i] - v) * t));
+}
+export const aclarar = (hex: string, t: number) => mezclar(hex, '#ffffff', t);
+export const oscurecer = (hex: string, t: number) => mezclar(hex, '#000000', t);
+
+/** Curva (camino SVG) suave entre dos puntos, combada hacia un costado. */
+export function curva([x1, y1]: [number, number], [x2, y2]: [number, number], comba = 0.16) {
+  const mx = (x1 + x2) / 2;
+  const my = (y1 + y2) / 2;
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  // siempre hacia "arriba" de la línea, para que el dibujo sea estable
+  const s = dx >= 0 ? -1 : 1;
+  const cx = mx + s * dy * comba * -1;
+  const cy = my + s * dx * comba;
+  return `M${x1} ${y1}Q${cx.toFixed(1)} ${cy.toFixed(1)} ${x2} ${y2}`;
+}
+
+/** Países cuyo nombre va arriba de la ficha (para que no se pisen en zonas apretadas). */
+export const NOMBRE_ARRIBA = new Set(['borneo', 'labrador', 'turquia', 'gran-bretana', 'suecia', 'islandia', 'kamchatka', 'taimir']);

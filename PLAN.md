@@ -49,8 +49,11 @@ juegos-online/
 │       ├── datos.ts            ← 50 países, continentes, fronteras, símbolos de tarjetas
 │       ├── reglas.ts           ← reglas puras (dados, canjes, ejércitos, objetivos, victoria)
 │       ├── juego.ts            ← la partida en boardgame.io (fases, movimientos, playerView)
-│       ├── mapa.ts             ← posiciones del mapa esquemático (solo dibujo)
-│       ├── Tablero.tsx         ← mapa SVG + panel lateral
+│       ├── mapa-geo.ts         ← GENERADO: formas de los 50 países, costas, grilla, fichas
+│       ├── mapa.ts             ← ayudas de dibujo (colores, carteles, conexiones que dan la vuelta)
+│       ├── MapaMundo.tsx       ← mapa SVG geográfico con zoom/arrastre, fichas y conexiones
+│       ├── Tablero.tsx         ← mapa + panel lateral (turno, dados, objetivo, tarjetas, jugadores)
+│       ├── mapa.test.ts        ← tests del dibujo (50 formas, fichas, fronteras visibles)
 │       ├── tablero.css
 │       ├── datos.test.ts       ← tests del mapa
 │       ├── reglas.test.ts      ← tests de dados, canjes, ejércitos y victoria
@@ -146,6 +149,7 @@ Simplificaciones respecto del juego de caja (documentadas a propósito): no hay 
 5. [x] Datos del mapa (50 países, fronteras terrestres y marítimas) con tests.
 6. [x] Reglas de Conquista en el servidor, con tests de dados, canjes, ejércitos, victoria y partidas simuladas completas de 2 a 6 jugadores.
 7. [x] Pantalla: mapa SVG esquemático clickeable, panel lateral, dados animados, registro, responsive.
+7b. [x] Mapa geográfico tipo tablero clásico (Natural Earth, dominio público) generado offline con `npm run generar:mapa`; zoom y arrastre; fichas 3D; interfaz oscura más "de juego".
 8. [x] Chat por sala (chat de boardgame.io) y botón "Abandonar partida".
 9. [x] Deploy gratis en Render con `render.yaml`.
 10. [ ] Ideas para después: guardar partidas en una base (para sobrevivir reinicios), sonido, reglas opcionales (pactos, tarjeta de país propio), más juegos.
@@ -165,3 +169,18 @@ Simplificaciones respecto del juego de caja (documentadas a propósito): no hay 
 Prompt modelo para pedírselo a una IA:
 
 > Leé PLAN.md y mirá cómo está hecho el módulo del TEG. Agregá un juego nuevo: [NOMBRE]. Reglas: [PEGÁ ACÁ LAS REGLAS]. Jugadores: [MÍNIMO a MÁXIMO]. Hacé los datos, las reglas con tests y la pantalla, sin tocar los otros juegos.
+
+---
+
+## 8. El mapa del mundo (cómo se genera)
+
+`games/teg/mapa-geo.ts` lo escribe `scripts/generar-mapa.mjs` (`npm run generar:mapa`). No se corre en el build: el resultado queda en el repo y el navegador no carga librerías de mapas.
+
+- **Datos:** países de Natural Earth 1:50m (dominio público) del paquete `world-atlas`. Solo se usan al generar (devDependencies: `world-atlas`, `topojson-*`, `polygon-clipping`, `polylabel`).
+- **Asignación:** tabla `PAIS_REAL` (país real → país del juego). EE.UU., Canadá, Rusia, China y Malasia se cortan con cajas de longitud/latitud (`CORTES`); islas y territorios de ultramar se ubican por regla (`reglaPedazo`).
+- **Proyección:** Miller, con el Pacífico cortado en 169° O (Alaska a la izquierda, Kamchatka/Japón a la derecha, como el tablero) y una lupa suave sobre Europa, Medio Oriente y Centroamérica para que entren las fichas.
+- **Simplificación:** topología con bordes compartidos (sin huecos entre vecinos). El archivo pesa ~350 KB (~130 KB comprimido) y solo se descarga al abrir una partida de Conquista.
+- **Fichas:** centro automático (polo de inaccesibilidad) o ajuste a mano en `FICHA_MANUAL`.
+- Las reglas no cambian: las fronteras siguen saliendo de `datos.ts`. Las que no se ven como borde en el dibujo (cruces de mar, Gibraltar, Irán–Mongolia) se dibujan con líneas punteadas.
+
+Compromisos del dibujo: Centroamérica y el Caribe van en México; Venezuela, Ecuador y las Guayanas en Colombia; Bolivia en Perú; Paraguay en Argentina; Irak en Turquía; Benelux, Suiza, Austria, Chequia, Dinamarca y Eslovenia en Alemania; los Balcanes, Hungría, Rumania y Grecia en Polonia; Ucrania, Bielorrusia y los bálticos en Rusia; Nueva Guinea y las islas de la Sonda en Java; Filipinas y Célebes en Borneo; Nueva Zelanda en Australia. Aral y Gobi se tocan en el dibujo aunque no son limítrofes.
