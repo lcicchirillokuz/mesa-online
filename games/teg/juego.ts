@@ -10,6 +10,7 @@ import {
   COLORES,
   EJERCITOS_COLOCACION_INICIAL,
   OBJETIVOS_OCUPAR,
+  cumpleObjetivoSecreto,
   buscarCanje,
   calcularEjercitos,
   cantidadDadosAtaque,
@@ -18,10 +19,8 @@ import {
   esCanjeValido,
   infoColor,
   jugadoresActivos,
-  objetivosDestruir,
   paisesDe,
   resolverDados,
-  resolverDestruir,
   valorCanje,
   verificarVictoria,
   type EstadoTEG,
@@ -327,10 +326,14 @@ export const JuegoConquista: Game<EstadoTEG> = {
     random.Shuffle(IDS_PAISES).forEach((id: string, i: number) => {
       G.paises[id] = { dueno: orden[i % orden.length], ejercitos: 1 };
     });
-    // Objetivos secretos al azar (sin repetir).
-    const pool: Objetivo[] = random.Shuffle([...OBJETIVOS_OCUPAR, ...objetivosDestruir()]);
-    orden.forEach((p, i) => {
-      G.jugadores[p].objetivo = resolverDestruir(pool[i], p, G, orden);
+    // Objetivos secretos al azar (sin repetir): solo de ocupación.
+    // Se evita dar un objetivo que ya se cumple con el reparto inicial (pasa con 2 jugadores).
+    const pool: Objetivo[] = random.Shuffle([...OBJETIVOS_OCUPAR]);
+    orden.forEach((p) => {
+      G.jugadores[p].objetivo = pool[0];
+      let i = pool.findIndex((o) => { G.jugadores[p].objetivo = o; return !cumpleObjetivoSecreto(G, p); });
+      if (i < 0) i = 0;
+      G.jugadores[p].objetivo = pool.splice(i, 1)[0];
     });
     G.cantidadMazo = G.mazo.length;
     registrar(G, 'Se repartieron los países. Colocación inicial: cada jugador pone 5 ejércitos y después 3.');
