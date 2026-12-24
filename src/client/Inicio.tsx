@@ -7,6 +7,7 @@ import { Icono } from './Iconos';
 /** Ícono y color de cada juego en la lista. */
 const ESTILO_JUEGO: Record<string, { icono: string; fondo: string }> = {
   teg: { icono: 'globo_mundo', fondo: 'linear-gradient(145deg, #e5533d, #8e1f14)' },
+  magnate: { icono: 'corona', fondo: 'linear-gradient(145deg, #22c55e, #14532d)' },
   tateti: { icono: 'grilla', fondo: 'linear-gradient(145deg, #3b82f6, #1e3a8a)' },
 };
 

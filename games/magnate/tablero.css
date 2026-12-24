@@ -1,0 +1,150 @@
+/* ============================================================ Magnate */
+.magnate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: .8rem;
+  padding: .8rem;
+  align-items: start;
+  color: #e6ecf8;
+  min-height: calc(100vh - 48px);
+  background:
+    radial-gradient(1100px 600px at 30% -10%, rgba(40, 160, 110, .22), transparent 60%),
+    radial-gradient(900px 500px at 100% 100%, rgba(190, 150, 50, .12), transparent 60%),
+    #0a1a16;
+}
+@media (max-width: 960px) { .magnate { grid-template-columns: 1fr; padding: .5rem; } }
+
+/* ------------------------------------------------------------ tablero */
+.mg-tablero {
+  display: grid;
+  grid-template-columns: 1.55fr repeat(9, 1fr) 1.55fr;
+  grid-template-rows: 1.55fr repeat(9, 1fr) 1.55fr;
+  gap: 2px;
+  width: min(100%, calc(100vh - 80px));
+  aspect-ratio: 1;
+  margin: 0 auto;
+  padding: 4px;
+  background: #0d2b22;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, .1);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, .45);
+  font-size: clamp(6px, 1.05vmin, 11px);
+}
+@media (max-width: 960px) { .mg-tablero { width: 100%; font-size: clamp(5px, 1.6vw, 10px); } }
+
+.mg-casilla {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: .15em;
+  padding: .2em;
+  min-width: 0; min-height: 0;
+  overflow: hidden;
+  border: none;
+  border-radius: 3px;
+  background: #f4efe1;
+  color: #1c2433;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 2px var(--duenio, transparent);
+}
+.mg-casilla:hover { filter: brightness(1.06); }
+.mg-casilla.elegida { outline: 2px solid #f3c46b; outline-offset: 1px; z-index: 2; }
+.mg-casilla.hipotecada { background: repeating-linear-gradient(135deg, #e8e1cf 0 6px, #d6cdb6 6px 12px); }
+.mg-casilla.mg-esquina { background: #e7f3ea; justify-content: center; font-weight: 800; }
+.mg-t-irCarcel, .mg-t-carcel { background: #f3e3d6 !important; }
+
+.mg-banda { display: block; width: 100%; height: 1.6em; flex: 0 0 auto; border-radius: 2px; border-bottom: 1px solid rgba(0, 0, 0, .35); }
+.mg-icono { font-size: 1.8em; line-height: 1; }
+.mg-esquina .mg-icono { font-size: 3em; }
+.mg-t-suerte .mg-icono { color: #e0761b; font-weight: 900; }
+.mg-nombre { font-weight: 700; line-height: 1.05; overflow-wrap: anywhere; hyphens: auto; }
+.mg-precio { margin-top: auto; font-size: .95em; color: #4b5563; }
+
+.mg-casas { display: flex; gap: 1px; justify-content: center; }
+.mg-casas i { width: .9em; height: .9em; background: #16a34a; border-radius: 1px; border: 1px solid #064e3b; }
+.mg-casas i.hotel { width: 2.2em; background: #dc2626; border-color: #7f1d1d; }
+
+.mg-fichas { position: absolute; bottom: .2em; left: 0; right: 0; display: flex; flex-wrap: wrap; gap: 1px; justify-content: center; pointer-events: none; }
+.mg-fichas i { width: 1.4em; height: 1.4em; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
+.mg-fichas i.actual { animation: mgSalto 1s ease-in-out infinite; }
+@keyframes mgSalto { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+
+/* ------------------------------------------------------------ centro */
+.mg-centro {
+  grid-row: 2 / 11;
+  grid-column: 2 / 11;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .5rem;
+  padding: 1.2em;
+  overflow: auto;
+  border-radius: 6px;
+  background: radial-gradient(circle at 50% 30%, #1f5a45, #0f3328);
+  font-size: max(12px, 1.3em);
+}
+.mg-logo {
+  margin: 0;
+  font-size: 2.2em;
+  letter-spacing: .25em;
+  color: #f3c46b;
+  text-shadow: 0 2px 0 #7a4f12, 0 6px 18px rgba(0, 0, 0, .5);
+  transform: rotate(-6deg);
+}
+.mg-ronda { margin: 0; font-size: .8em; color: #a7c7b9; }
+.mg-dados { display: flex; gap: .3em; font-size: 3em; line-height: 1; color: #fff; text-shadow: 0 3px 8px rgba(0, 0, 0, .5); }
+.mg-estado { margin: 0; text-align: center; font-weight: 600; }
+.mg-estado.mio { color: #f3c46b; }
+.mg-tarjeta {
+  display: flex; flex-direction: column; gap: .2em;
+  max-width: 26em; padding: .6em .9em;
+  border-radius: 8px; text-align: center; color: #1c2433;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .35);
+}
+.mg-tarjeta.suerte { background: #fde3c2; }
+.mg-tarjeta.comunidad { background: #d4ecfb; }
+.mg-acciones { display: flex; flex-wrap: wrap; gap: .4rem; justify-content: center; }
+.mg-log { list-style: none; margin: .3em 0 0; padding: 0; width: 100%; max-width: 32em; font-size: .78em; color: #cfe3da; }
+.mg-log li { padding: .2em 0; border-bottom: 1px solid rgba(255, 255, 255, .07); }
+.mg-log li:first-child { color: #fff; }
+
+/* ------------------------------------------------------------ panel */
+.mg-panel { display: flex; flex-direction: column; gap: .6rem; }
+.mg-caja {
+  padding: .8rem;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #17302a 0%, #11231f 100%);
+  border: 1px solid rgba(255, 255, 255, .08);
+}
+.mg-caja h3 { margin: 0 0 .5rem; font-size: .95rem; display: flex; align-items: center; gap: .4rem; }
+.mg-caja p { margin: .3rem 0; }
+.mg-punto { display: inline-block; width: .8em; height: .8em; border-radius: 3px; flex: 0 0 auto; }
+.chico { font-size: .8em; }
+
+.mg-jugadores { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .3rem; }
+.mg-jugadores li { display: grid; grid-template-columns: 14px 1fr auto; gap: 0 .5rem; align-items: center; padding: .35rem .5rem; border-radius: 8px; }
+.mg-jugadores li.turno { background: rgba(243, 196, 107, .14); }
+.mg-jugadores li.fuera { opacity: .45; text-decoration: line-through; }
+.mg-jugadores li i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; }
+.mg-jugadores li .d { font-weight: 800; font-variant-numeric: tabular-nums; }
+.mg-jugadores li small { grid-column: 2 / 4; }
+
+.mg-props { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .25rem; }
+.mg-props li { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; padding: .25rem 0; border-bottom: 1px solid rgba(255, 255, 255, .06); }
+.mg-props li.hipotecada .n { opacity: .6; }
+.mg-props .n { flex: 1; min-width: 8em; }
+.mg-props .b { display: flex; gap: .25rem; }
+
+.mg-tabla { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.mg-tabla td { padding: .15rem .3rem; border-bottom: 1px solid rgba(255, 255, 255, .06); }
+.mg-tabla td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.mg-tabla tr.actual td { color: #f3c46b; font-weight: 800; }
+
+.mg-oferta { border-color: #f3c46b; }
+.mg-lados { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; max-height: 300px; overflow: auto; }
+.mg-check { display: flex; align-items: center; gap: .35rem; font-size: .85rem; padding: .1rem 0; }
+.mg-check input[type='number'] { width: 6em; padding: .2rem .3rem; border-radius: 6px; border: 1px solid rgba(255, 255, 255, .2); background: #0b1916; color: inherit; }
