@@ -1,21 +1,29 @@
 /**
- * Magnate: la partida en boardgame.io. Todo se valida en el servidor
- * (movimientos con `client: false`) y el azar (dados y mazos) sale de `random`.
+ * Magnate: la partida en boardgame.io, con las reglas oficiales del juego clásico
+ * de comprar propiedades. Todo se valida en el servidor (`client: false`) y el
+ * azar (dados y mazos) sale de `random`.
  *
- * Turno:
- *   tirar  → se mueve y se resuelve la casilla
- *   comprar → si cayó en una propiedad libre: comprar o no
- *   fin    → construir, vender, hipotecar y terminar el turno (o volver a tirar si sacó dobles)
- *   deuda  → si el dinero quedó negativo: vender/hipotecar hasta cubrirlo o declararse en quiebra
+ * Turno del jugador:
+ *   tirar   → se mueve y se resuelve la casilla
+ *   comprar → cayó en una propiedad libre: comprarla o mandarla a subasta
+ *   subasta → todos los que siguen en pie pujan; gana la oferta más alta
+ *   fin     → terminar el turno (o volver a tirar si sacó dobles)
+ *   deuda   → quedó en negativo: vender, hipotecar o intercambiar hasta cubrirlo, o quebrar
+ *
+ * Como en las reglas oficiales, construir, vender casas, hipotecar y levantar
+ * hipotecas se puede hacer en cualquier momento (también en el turno de otro),
+ * salvo durante una subasta.
  */
 import type { Ctx, Game } from 'boardgame.io';
 import { INVALID_MOVE, Stage } from 'boardgame.io/core';
 import {
+  CASAS_BANCO,
   CASILLAS,
   COBRO_SALIDA,
   COLORES_JUGADOR,
   COMPRABLES,
   DINERO_INICIAL,
+  HOTELES_BANCO,
   MULTA_CARCEL,
   POS_CARCEL,
   TARJETAS,
@@ -24,10 +32,11 @@ import {
 } from './datos';
 import {
   alquiler,
+  cercana,
   contarEdificios,
   costoDeshipotecar,
+  enSubasta,
   estaActivo,
-  estacionCercana,
   jugadoresActivos,
   ofertaValida,
   puedeConstruir,
@@ -40,9 +49,6 @@ import {
   type EstadoMagnate,
   type Oferta,
 } from './reglas';
-
-/** Cantidad de rondas; al terminar la última gana el de mayor patrimonio. */
-export const RONDAS_MAXIMAS = 30;
 
 type Contexto = {
   G: EstadoMagnate;
@@ -66,6 +72,7 @@ export const nombreJ = (G: EstadoMagnate, p: string) => {
 };
 const nombreC = (pos: number) => CASILLAS[pos].nombre;
 const plata = (n: number) => `$${n}`;
+const interes = (pos: number) => Math.ceil(valorHipoteca(pos) * 0.1);
 
 // ---------------------------------------------------------------- dinero
 
@@ -78,11 +85,20 @@ function pagar(G: EstadoMagnate, de: string, a: string | null, monto: number) {
   if (j.dinero < 0) j.acreedor = a;
 }
 
-function cobrar(G: EstadoMagnate, p: string, monto: number) {
+const cobrar = (G: EstadoMagnate, p: string, monto: number) => {
   G.jugadores[p].dinero += monto;
+};
+
+/** Recibir una propiedad hipotecada obliga a pagar enseguida el 10% de interés al banco. */
+function recibirPropiedad(G: EstadoMagnate, pos: number, nuevo: string) {
+  G.props[pos].dueno = nuevo;
+  if (G.props[pos].hipotecada) {
+    pagar(G, nuevo, null, interes(pos));
+    registrar(G, `${nombreJ(G, nuevo)} recibe ${nombreC(pos)} hipotecada y paga ${plata(interes(pos))} de interés.`);
+  }
 }
 
-// ---------------------------------------------------------------- movimiento en el tablero
+// ---------------------------------------------------------------- tablero
 
 function enviarCarcel(G: EstadoMagnate, p: string) {
   const j = G.jugadores[p];
@@ -94,19 +110,10 @@ function enviarCarcel(G: EstadoMagnate, p: string) {
   registrar(G, `${nombreJ(G, p)} va a la cárcel.`);
 }
 
-function irA(G: EstadoMagnate, p: string, destino: number, cobraSiPasa: boolean) {
+/** Mover hacia adelante hasta `destino`, cobrando si pasa por la Salida. */
+function avanzarHasta(G: EstadoMagnate, p: string, destino: number) {
   const j = G.jugadores[p];
-  if (cobraSiPasa && destino < j.pos) {
-    cobrar(G, p, COBRO_SALIDA);
-    registrar(G, `${nombreJ(G, p)} pasa por la Salida y cobra ${plata(COBRO_SALIDA)}.`);
-  }
-  j.pos = destino;
-}
-
-function avanzar(G: EstadoMagnate, p: string, pasos: number) {
-  const j = G.jugadores[p];
-  const destino = (j.pos + pasos) % 40;
-  if (j.pos + pasos >= 40) {
+  if (destino <= j.pos) {
     cobrar(G, p, COBRO_SALIDA);
     registrar(G, `${nombreJ(G, p)} pasa por la Salida y cobra ${plata(COBRO_SALIDA)}.`);
   }
@@ -115,19 +122,24 @@ function avanzar(G: EstadoMagnate, p: string, pasos: number) {
 
 function sacarTarjeta(G: EstadoMagnate, mazo: Mazo): number {
   const idx = G.mazos[mazo].shift()!;
-  const t = TARJETAS[mazo][idx];
-  if (t.efecto.tipo !== 'libre') G.mazos[mazo].push(idx); // la de "salís libre" se la queda el jugador
+  if (TARJETAS[mazo][idx].efecto.tipo !== 'libre') G.mazos[mazo].push(idx); // la de "salís libre" se la queda el jugador
   G.cantidadMazo[mazo] = G.mazos[mazo].length;
   return idx;
 }
 
+function devolverLibre(G: EstadoMagnate, mazo: Mazo) {
+  G.mazos[mazo].push(TARJETAS[mazo].findIndex((t) => t.efecto.tipo === 'libre'));
+  G.cantidadMazo[mazo] = G.mazos[mazo].length;
+}
+
+type Modificador = null | 'estacionDoble' | 'servicio10';
+
 /** Resuelve la casilla en la que está el jugador. Puede encadenar (tarjetas que mueven). */
-function resolverCasilla(G: EstadoMagnate, ctx: Ctx, p: string, profundidad = 0) {
-  if (profundidad > 3) return;
+function resolverCasilla(G: EstadoMagnate, ctx: Ctx, random: any, p: string, mod: Modificador = null, profundidad = 0) {
+  if (profundidad > 4) return;
   const j = G.jugadores[p];
   const pos = j.pos;
   const c = CASILLAS[pos];
-  const suma = G.dados ? G.dados[0] + G.dados[1] : 7;
 
   switch (c.tipo) {
     case 'propiedad':
@@ -143,7 +155,15 @@ function resolverCasilla(G: EstadoMagnate, ctx: Ctx, p: string, profundidad = 0)
         registrar(G, `${nombreC(pos)} está hipotecada: no se paga alquiler.`);
         return;
       }
-      const monto = alquiler(G, pos, suma);
+      let monto: number;
+      if (mod === 'servicio10') {
+        const [a, b] = random.Die(6, 2) as number[];
+        monto = 10 * (a + b);
+        registrar(G, `${nombreJ(G, p)} tira ${a} y ${b} para el servicio: 10 × ${a + b}.`);
+      } else {
+        const suma = G.dados ? G.dados[0] + G.dados[1] : 0;
+        monto = alquiler(G, pos, suma) * (mod === 'estacionDoble' ? 2 : 1);
+      }
       pagar(G, p, e.dueno, monto);
       registrar(G, `${nombreJ(G, p)} le paga ${plata(monto)} de alquiler a ${nombreJ(G, e.dueno)} por ${nombreC(pos)}.`);
       return;
@@ -165,16 +185,20 @@ function resolverCasilla(G: EstadoMagnate, ctx: Ctx, p: string, profundidad = 0)
       const ef = t.efecto;
       switch (ef.tipo) {
         case 'ir':
-          irA(G, p, ef.destino, true);
-          resolverCasilla(G, ctx, p, profundidad + 1);
+          avanzarHasta(G, p, ef.destino);
+          resolverCasilla(G, ctx, random, p, null, profundidad + 1);
           return;
         case 'estacionCercana':
-          irA(G, p, estacionCercana(pos), true);
-          resolverCasilla(G, ctx, p, profundidad + 1);
+          avanzarHasta(G, p, cercana(pos, 'estacion'));
+          resolverCasilla(G, ctx, random, p, 'estacionDoble', profundidad + 1);
+          return;
+        case 'servicioCercano':
+          avanzarHasta(G, p, cercana(pos, 'servicio'));
+          resolverCasilla(G, ctx, random, p, 'servicio10', profundidad + 1);
           return;
         case 'atras':
           j.pos = (pos - ef.casillas + 40) % 40;
-          resolverCasilla(G, ctx, p, profundidad + 1);
+          resolverCasilla(G, ctx, random, p, null, profundidad + 1);
           return;
         case 'carcel':
           enviarCarcel(G, p);
@@ -211,7 +235,7 @@ function resolverCasilla(G: EstadoMagnate, ctx: Ctx, p: string, profundidad = 0)
 
 /** Después de resolver: ¿sigue tirando, termina o tiene que cubrir una deuda? */
 function seguir(G: EstadoMagnate, p: string) {
-  if (G.etapa === 'comprar') return;
+  if (G.etapa === 'comprar' || G.etapa === 'subasta') return;
   const siguiente: Etapa = G.puedeTirarOtraVez && !G.jugadores[p].enCarcel ? 'tirar' : 'fin';
   if (G.jugadores[p].dinero < 0) {
     G.etapa = 'deuda';
@@ -221,15 +245,74 @@ function seguir(G: EstadoMagnate, p: string) {
   }
 }
 
-function salirDeDeudaSiCorresponde(G: EstadoMagnate, p: string) {
-  if (G.etapa === 'deuda' && G.jugadores[p].dinero >= 0) {
+function salirDeDeudaSiCorresponde(G: EstadoMagnate, ctx: Ctx, p: string) {
+  const j = G.jugadores[p];
+  if (j.dinero < 0) return;
+  j.acreedor = null;
+  if (p === ctx.currentPlayer && G.etapa === 'deuda') {
     G.etapa = G.etapaTrasDeuda;
-    G.jugadores[p].acreedor = null;
     registrar(G, `${nombreJ(G, p)} cubrió su deuda.`);
   }
 }
 
-// ---------------------------------------------------------------- movimientos
+// ---------------------------------------------------------------- subastas
+
+function iniciarSubasta(G: EstadoMagnate, ctx: Ctx, pos: number) {
+  G.subasta = { pos, mejor: 0, ganador: null, fuera: [] };
+  registrar(G, `Se subasta ${nombreC(pos)} (vale ${plata(precioDe(pos))}). Pujan todos.`);
+}
+
+/** Si la subasta terminó, adjudica y sigue con la próxima de la cola o con el turno. */
+function revisarSubasta(G: EstadoMagnate, ctx: Ctx, events: any) {
+  const s = G.subasta;
+  if (!s) return;
+  const quedan = enSubasta(G, ctx.playOrder);
+  const termino = quedan.length === 0 || (quedan.length === 1 && quedan[0] === s.ganador);
+  if (!termino) return;
+  if (s.ganador !== null && estaActivo(G.jugadores[s.ganador])) {
+    G.jugadores[s.ganador].dinero -= s.mejor;
+    G.props[s.pos].dueno = s.ganador;
+    registrar(G, `${nombreJ(G, s.ganador)} gana la subasta de ${nombreC(s.pos)} por ${plata(s.mejor)}.`);
+  } else {
+    registrar(G, `Nadie pujó por ${nombreC(s.pos)}: sigue siendo del banco.`);
+  }
+  G.subasta = null;
+  const proxima = G.colaSubastas.shift();
+  if (proxima !== undefined) {
+    iniciarSubasta(G, ctx, proxima);
+    return;
+  }
+  const p = ctx.currentPlayer;
+  if (!estaActivo(G.jugadores[p])) {
+    if (jugadoresActivos(G, ctx.playOrder).length > 1) events.endTurn();
+    return;
+  }
+  if (G.etapa === 'subasta') {
+    G.etapa = G.etapaTrasSubasta;
+    seguir(G, p);
+  }
+}
+
+function pujar({ G, ctx, events, playerID }: Contexto, monto: number) {
+  const s = G.subasta;
+  const j = G.jugadores[playerID];
+  if (!s || !j || !estaActivo(j) || s.fuera.includes(playerID)) return INVALID_MOVE;
+  if (typeof monto !== 'number' || !Number.isInteger(monto) || monto <= s.mejor || monto > j.dinero) return INVALID_MOVE;
+  s.mejor = monto;
+  s.ganador = playerID;
+  registrar(G, `${nombreJ(G, playerID)} ofrece ${plata(monto)}.`);
+  revisarSubasta(G, ctx, events);
+}
+
+function retirarse({ G, ctx, events, playerID }: Contexto) {
+  const s = G.subasta;
+  if (!s || s.fuera.includes(playerID) || s.ganador === playerID || !estaActivo(G.jugadores[playerID])) return INVALID_MOVE;
+  s.fuera.push(playerID);
+  registrar(G, `${nombreJ(G, playerID)} no puja más.`);
+  revisarSubasta(G, ctx, events);
+}
+
+// ---------------------------------------------------------------- movimientos del turno
 
 const esMiTurno = (ctx: Ctx, playerID: string) => playerID === ctx.currentPlayer;
 const esPos = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < 40;
@@ -239,6 +322,7 @@ function tirarDados({ G, ctx, random, playerID }: Contexto) {
   const j = G.jugadores[playerID];
   const [a, b] = random.Die(6, 2) as number[];
   G.dados = [a, b];
+  G.tiradas += 1;
   G.ultimaTarjeta = null;
   const dobles = a === b;
 
@@ -260,7 +344,7 @@ function tirarDados({ G, ctx, random, playerID }: Contexto) {
       j.intentosCarcel = 0;
       registrar(G, `${nombreJ(G, playerID)} no sacó dobles en 3 intentos: paga ${plata(MULTA_CARCEL)} y sale.`);
     }
-    G.puedeTirarOtraVez = false; // salir de la cárcel no da otro tiro
+    G.puedeTirarOtraVez = false; // salir de la cárcel con dobles no da otro tiro
   } else if (dobles) {
     G.doblesSeguidos += 1;
     if (G.doblesSeguidos >= 3) {
@@ -274,9 +358,15 @@ function tirarDados({ G, ctx, random, playerID }: Contexto) {
     G.puedeTirarOtraVez = false;
   }
 
-  avanzar(G, playerID, a + b);
-  registrar(G, `${nombreJ(G, playerID)} saca ${a} y ${b}${dobles ? ' (¡dobles!)' : ''} y cae en ${nombreC(j.pos)}.`);
-  resolverCasilla(G, ctx, playerID);
+  const desde = j.pos;
+  const hasta = (desde + a + b) % 40;
+  if (desde + a + b >= 40) {
+    cobrar(G, playerID, COBRO_SALIDA);
+    registrar(G, `${nombreJ(G, playerID)} pasa por la Salida y cobra ${plata(COBRO_SALIDA)}.`);
+  }
+  j.pos = hasta;
+  registrar(G, `${nombreJ(G, playerID)} saca ${a} y ${b}${dobles ? ' (¡dobles!)' : ''} y cae en ${nombreC(hasta)}.`);
+  resolverCasilla(G, ctx, random, playerID);
   seguir(G, playerID);
 }
 
@@ -294,10 +384,7 @@ function usarTarjetaLibre({ G, ctx, playerID }: Contexto) {
   if (!esMiTurno(ctx, playerID) || G.etapa !== 'tirar') return INVALID_MOVE;
   const j = G.jugadores[playerID];
   if (!j.enCarcel || j.cartasLibre.length === 0) return INVALID_MOVE;
-  const mazo = j.cartasLibre.pop()!;
-  const idx = TARJETAS[mazo].findIndex((t) => t.efecto.tipo === 'libre');
-  G.mazos[mazo].push(idx);
-  G.cantidadMazo[mazo] = G.mazos[mazo].length;
+  devolverLibre(G, j.cartasLibre.pop()!);
   j.enCarcel = false;
   j.intentosCarcel = 0;
   registrar(G, `${nombreJ(G, playerID)} usa su tarjeta y sale libre de la cárcel.`);
@@ -316,57 +403,13 @@ function comprar({ G, ctx, playerID }: Contexto) {
   seguir(G, playerID);
 }
 
+/** No comprar: la propiedad sale a subasta entre todos (también quien no la quiso comprar). */
 function noComprar({ G, ctx, playerID }: Contexto) {
   if (!esMiTurno(ctx, playerID) || G.etapa !== 'comprar') return INVALID_MOVE;
   registrar(G, `${nombreJ(G, playerID)} no compra ${nombreC(G.jugadores[playerID].pos)}.`);
-  G.etapa = 'fin';
-  seguir(G, playerID);
-}
-
-/** Construir, vender, hipotecar y deshipotecar: en tu turno, salvo mientras decidís una compra. */
-const puedeAdministrar = (G: EstadoMagnate, ctx: Ctx, playerID: string) =>
-  esMiTurno(ctx, playerID) && G.etapa !== 'comprar';
-
-function construir({ G, ctx, playerID }: Contexto, pos: number) {
-  if (!puedeAdministrar(G, ctx, playerID) || G.etapa === 'deuda' || !esPos(pos)) return INVALID_MOVE;
-  if (!puedeConstruir(G, playerID, pos)) return INVALID_MOVE;
-  const c = CASILLAS[pos];
-  if (c.tipo !== 'propiedad') return INVALID_MOVE;
-  G.jugadores[playerID].dinero -= c.precioCasa;
-  G.props[pos].casas += 1;
-  const n = G.props[pos].casas;
-  registrar(G, `${nombreJ(G, playerID)} construye ${n === 5 ? 'un hotel' : `una casa (${n})`} en ${c.nombre}.`);
-}
-
-function venderCasa({ G, ctx, playerID }: Contexto, pos: number) {
-  if (!puedeAdministrar(G, ctx, playerID) || !esPos(pos)) return INVALID_MOVE;
-  if (!puedeVender(G, playerID, pos)) return INVALID_MOVE;
-  const c = CASILLAS[pos];
-  if (c.tipo !== 'propiedad') return INVALID_MOVE;
-  const recibe = Math.floor(c.precioCasa / 2);
-  G.jugadores[playerID].dinero += recibe;
-  G.props[pos].casas -= 1;
-  registrar(G, `${nombreJ(G, playerID)} vende ${G.props[pos].casas === 4 ? 'el hotel' : 'una casa'} de ${c.nombre} por ${plata(recibe)}.`);
-  salirDeDeudaSiCorresponde(G, playerID);
-}
-
-function hipotecar({ G, ctx, playerID }: Contexto, pos: number) {
-  if (!puedeAdministrar(G, ctx, playerID) || !esPos(pos)) return INVALID_MOVE;
-  if (!puedeHipotecar(G, playerID, pos)) return INVALID_MOVE;
-  const v = valorHipoteca(pos);
-  G.props[pos].hipotecada = true;
-  G.jugadores[playerID].dinero += v;
-  registrar(G, `${nombreJ(G, playerID)} hipoteca ${nombreC(pos)} y recibe ${plata(v)}.`);
-  salirDeDeudaSiCorresponde(G, playerID);
-}
-
-function deshipotecar({ G, ctx, playerID }: Contexto, pos: number) {
-  if (!puedeAdministrar(G, ctx, playerID) || G.etapa === 'deuda' || !esPos(pos)) return INVALID_MOVE;
-  if (!puedeDeshipotecar(G, playerID, pos)) return INVALID_MOVE;
-  const costo = costoDeshipotecar(pos);
-  G.props[pos].hipotecada = false;
-  G.jugadores[playerID].dinero -= costo;
-  registrar(G, `${nombreJ(G, playerID)} levanta la hipoteca de ${nombreC(pos)} por ${plata(costo)}.`);
+  G.etapa = 'subasta';
+  G.etapaTrasSubasta = 'fin';
+  iniciarSubasta(G, ctx, G.jugadores[playerID].pos);
 }
 
 function terminarTurno({ G, ctx, events, playerID }: Contexto) {
@@ -375,29 +418,94 @@ function terminarTurno({ G, ctx, events, playerID }: Contexto) {
   events.endTurn();
 }
 
+// ---------------------------------------------------------------- administrar (en cualquier momento)
+
+const puedeAdministrar = (G: EstadoMagnate, playerID: string) =>
+  !!G.jugadores[playerID] && estaActivo(G.jugadores[playerID]) && G.subasta === null;
+
+function construir({ G, playerID }: Contexto, pos: number) {
+  if (!puedeAdministrar(G, playerID) || !esPos(pos) || !puedeConstruir(G, playerID, pos)) return INVALID_MOVE;
+  const c = CASILLAS[pos];
+  if (c.tipo !== 'propiedad') return INVALID_MOVE;
+  const e = G.props[pos];
+  G.jugadores[playerID].dinero -= c.precioCasa;
+  if (e.casas === 4) {
+    G.hotelesBanco -= 1;
+    G.casasBanco += 4; // las 4 casas vuelven al banco
+  } else {
+    G.casasBanco -= 1;
+  }
+  e.casas += 1;
+  registrar(G, `${nombreJ(G, playerID)} construye ${e.casas === 5 ? 'un hotel' : `una casa (${e.casas})`} en ${c.nombre}.`);
+}
+
+function venderCasa({ G, ctx, playerID }: Contexto, pos: number) {
+  if (!puedeAdministrar(G, playerID) || !esPos(pos) || !puedeVender(G, playerID, pos)) return INVALID_MOVE;
+  const c = CASILLAS[pos];
+  if (c.tipo !== 'propiedad') return INVALID_MOVE;
+  const e = G.props[pos];
+  const mitad = Math.floor(c.precioCasa / 2);
+  if (e.casas === 5) {
+    // El hotel se cambia por 4 casas; si el banco no tiene tantas, se vende también lo que falte.
+    const casas = Math.min(4, G.casasBanco);
+    G.hotelesBanco += 1;
+    G.casasBanco -= casas;
+    e.casas = casas;
+    const recibe = mitad * (5 - casas);
+    G.jugadores[playerID].dinero += recibe;
+    registrar(G, `${nombreJ(G, playerID)} vende el hotel de ${c.nombre} por ${plata(recibe)}${casas < 4 ? ` (quedan ${casas} casas: el banco no tenía más)` : ''}.`);
+  } else {
+    e.casas -= 1;
+    G.casasBanco += 1;
+    G.jugadores[playerID].dinero += mitad;
+    registrar(G, `${nombreJ(G, playerID)} vende una casa de ${c.nombre} por ${plata(mitad)}.`);
+  }
+  salirDeDeudaSiCorresponde(G, ctx, playerID);
+}
+
+function hipotecar({ G, ctx, playerID }: Contexto, pos: number) {
+  if (!puedeAdministrar(G, playerID) || !esPos(pos) || !puedeHipotecar(G, playerID, pos)) return INVALID_MOVE;
+  const v = valorHipoteca(pos);
+  G.props[pos].hipotecada = true;
+  G.jugadores[playerID].dinero += v;
+  registrar(G, `${nombreJ(G, playerID)} hipoteca ${nombreC(pos)} y recibe ${plata(v)}.`);
+  salirDeDeudaSiCorresponde(G, ctx, playerID);
+}
+
+function deshipotecar({ G, playerID }: Contexto, pos: number) {
+  if (!puedeAdministrar(G, playerID) || !esPos(pos) || !puedeDeshipotecar(G, playerID, pos)) return INVALID_MOVE;
+  const costo = costoDeshipotecar(pos);
+  G.props[pos].hipotecada = false;
+  G.jugadores[playerID].dinero -= costo;
+  registrar(G, `${nombreJ(G, playerID)} levanta la hipoteca de ${nombreC(pos)} por ${plata(costo)}.`);
+}
+
 // ---------------------------------------------------------------- intercambios
 
-const describirLado = (pos: number[], plataN: number) => {
+const describirLado = (pos: number[], plataN: number, libres: number) => {
   const partes = pos.map(nombreC);
   if (plataN > 0) partes.push(plata(plataN));
+  if (libres > 0) partes.push(libres === 1 ? 'tarjeta "Salís libre"' : `${libres} tarjetas "Salís libre"`);
   return partes.length ? partes.join(', ') : 'nada';
 };
 
 function proponerIntercambio({ G, ctx, playerID }: Contexto, o: Omit<Oferta, 'de'>) {
-  if (!esMiTurno(ctx, playerID) || G.etapa === 'comprar' || !o || typeof o !== 'object') return INVALID_MOVE;
+  if (!esMiTurno(ctx, playerID) || G.subasta || G.etapa === 'comprar' || !o || typeof o !== 'object') return INVALID_MOVE;
   const oferta: Oferta = {
     de: playerID,
     para: String(o.para),
     da: o.da,
     plataDa: o.plataDa,
+    libresDa: o.libresDa ?? 0,
     pide: o.pide,
     plataPide: o.plataPide,
+    libresPide: o.libresPide ?? 0,
   };
   if (!ofertaValida(G, oferta)) return INVALID_MOVE;
   G.oferta = oferta;
   registrar(
     G,
-    `${nombreJ(G, playerID)} le propone a ${nombreJ(G, oferta.para)}: da ${describirLado(oferta.da, oferta.plataDa)} a cambio de ${describirLado(oferta.pide, oferta.plataPide)}.`,
+    `${nombreJ(G, playerID)} le propone a ${nombreJ(G, oferta.para)}: da ${describirLado(oferta.da, oferta.plataDa, oferta.libresDa)} a cambio de ${describirLado(oferta.pide, oferta.plataPide, oferta.libresPide)}.`,
   );
 }
 
@@ -419,64 +527,110 @@ function responderIntercambio({ G, ctx, playerID }: Contexto, acepta: boolean) {
     registrar(G, 'La propuesta ya no se puede hacer (cambió algo en el medio).');
     return;
   }
-  for (const pos of o.da) G.props[pos].dueno = o.para;
-  for (const pos of o.pide) G.props[pos].dueno = o.de;
   G.jugadores[o.de].dinero += o.plataPide - o.plataDa;
   G.jugadores[o.para].dinero += o.plataDa - o.plataPide;
+  const pasar = (de: string, a: string, n: number) => {
+    for (let k = 0; k < n; k++) G.jugadores[a].cartasLibre.push(G.jugadores[de].cartasLibre.pop()!);
+  };
+  pasar(o.de, o.para, o.libresDa);
+  pasar(o.para, o.de, o.libresPide);
   registrar(G, `${nombreJ(G, playerID)} acepta el intercambio con ${nombreJ(G, o.de)}.`);
-  salirDeDeudaSiCorresponde(G, o.de);
+  for (const pos of o.da) recibirPropiedad(G, pos, o.para);
+  for (const pos of o.pide) recibirPropiedad(G, pos, o.de);
+  salirDeDeudaSiCorresponde(G, ctx, o.de);
+  salirDeDeudaSiCorresponde(G, ctx, o.para);
+  if (G.jugadores[o.de].dinero < 0 && o.de === ctx.currentPlayer && G.etapa !== 'deuda') {
+    G.etapaTrasDeuda = G.etapa;
+    G.etapa = 'deuda';
+  }
 }
 
-/** Deja al jugador fuera. Sus propiedades van al acreedor (si es un jugador) o vuelven al banco. */
+// ---------------------------------------------------------------- quiebra y abandono
+
+/**
+ * Deja al jugador fuera. Con un jugador como acreedor, este se queda con todo:
+ * su plata (las casas se venden al banco a mitad de precio) y sus propiedades,
+ * pagando el 10% de interés por las hipotecadas. Con el banco, las propiedades
+ * se subastan.
+ */
 function quebrar(G: EstadoMagnate, ctx: Ctx, p: string, acreedor: string | null) {
   const j = G.jugadores[p];
+  if (G.oferta && (G.oferta.de === p || G.oferta.para === p)) G.oferta = null;
+  // las casas y hoteles vuelven al banco a mitad de precio
   for (const pos of COMPRABLES) {
     const e = G.props[pos];
-    if (e.dueno !== p) continue;
+    const c = CASILLAS[pos];
+    if (e.dueno !== p || e.casas === 0 || c.tipo !== 'propiedad') continue;
+    j.dinero += Math.floor(c.precioCasa / 2) * e.casas;
+    if (e.casas === 5) G.hotelesBanco += 1;
+    else G.casasBanco += e.casas;
     e.casas = 0;
-    if (acreedor !== null && estaActivo(G.jugadores[acreedor])) {
-      e.dueno = acreedor;
-    } else {
+  }
+  const aJugador = acreedor !== null && acreedor !== p && estaActivo(G.jugadores[acreedor]);
+  if (aJugador) {
+    // El acreedor ya cobró la deuda completa al quedar `p` en negativo; en realidad le corresponde lo que `p` tenía.
+    G.jugadores[acreedor!].dinero += j.dinero;
+    for (const mazo of j.cartasLibre) G.jugadores[acreedor!].cartasLibre.push(mazo);
+    for (const pos of COMPRABLES) if (G.props[pos].dueno === p) recibirPropiedad(G, pos, acreedor!);
+  } else {
+    for (const mazo of j.cartasLibre) devolverLibre(G, mazo);
+    for (const pos of COMPRABLES) {
+      const e = G.props[pos];
+      if (e.dueno !== p) continue;
       e.dueno = null;
       e.hipotecada = false;
-    }
-  }
-  for (const mazo of j.cartasLibre) {
-    if (acreedor !== null && estaActivo(G.jugadores[acreedor])) {
-      G.jugadores[acreedor].cartasLibre.push(mazo);
-    } else {
-      const idx = TARJETAS[mazo].findIndex((t) => t.efecto.tipo === 'libre');
-      G.mazos[mazo].push(idx);
-      G.cantidadMazo[mazo] = G.mazos[mazo].length;
+      G.colaSubastas.push(pos);
     }
   }
   j.cartasLibre = [];
   j.dinero = 0;
   j.acreedor = null;
+  return aJugador;
+}
+
+/** Después de que `p` queda fuera: sacarlo de la subasta, arrancar las del banco y pasar el turno si era suyo. */
+function trasQuedarFuera(G: EstadoMagnate, ctx: Ctx, events: any, p: string) {
+  if (jugadoresActivos(G, ctx.playOrder).length <= 1) {
+    G.subasta = null;
+    G.colaSubastas = [];
+    return;
+  }
+  if (G.subasta) {
+    if (G.subasta.ganador === p) {
+      G.subasta.ganador = null;
+      G.subasta.mejor = 0;
+    }
+    revisarSubasta(G, ctx, events);
+    return;
+  }
+  const proxima = G.colaSubastas.shift();
+  if (proxima !== undefined) {
+    iniciarSubasta(G, ctx, proxima);
+    return; // el turno pasa cuando terminan las subastas
+  }
+  if (p === ctx.currentPlayer) events.endTurn();
 }
 
 function declararQuiebra({ G, ctx, events, playerID }: Contexto) {
-  if (!esMiTurno(ctx, playerID) || G.etapa !== 'deuda') return INVALID_MOVE;
   const j = G.jugadores[playerID];
+  if (!j || !estaActivo(j) || j.dinero >= 0 || G.subasta) return INVALID_MOVE;
   const acreedor = j.acreedor;
-  G.oferta = null;
-  quebrar(G, ctx, playerID, acreedor);
+  const aJugador = quebrar(G, ctx, playerID, acreedor);
   j.quebrado = true;
   registrar(
     G,
-    `${nombreJ(G, playerID)} se declara en quiebra. ${acreedor !== null ? `Sus propiedades pasan a ${nombreJ(G, acreedor)}.` : 'Sus propiedades vuelven al banco.'}`,
+    `${nombreJ(G, playerID)} se declara en quiebra. ${aJugador ? `Todo lo suyo pasa a ${nombreJ(G, acreedor!)}.` : 'Sus propiedades vuelven al banco y se subastan.'}`,
   );
-  if (jugadoresActivos(G, ctx.playOrder).length > 1) events.endTurn();
+  trasQuedarFuera(G, ctx, events, playerID);
 }
 
 function abandonar({ G, ctx, events, playerID }: Contexto) {
   const j = G.jugadores[playerID];
   if (!j || !estaActivo(j)) return INVALID_MOVE;
-  if (G.oferta && (G.oferta.de === playerID || G.oferta.para === playerID)) G.oferta = null;
   quebrar(G, ctx, playerID, null);
   j.abandono = true;
-  registrar(G, `${nombreJ(G, playerID)} abandonó la partida. Sus propiedades vuelven al banco.`);
-  if (playerID === ctx.currentPlayer && jugadoresActivos(G, ctx.playOrder).length > 1) events.endTurn();
+  registrar(G, `${nombreJ(G, playerID)} abandonó la partida. Sus propiedades vuelven al banco y se subastan.`);
+  trasQuedarFuera(G, ctx, events, playerID);
 }
 
 // ---------------------------------------------------------------- turnos
@@ -491,6 +645,19 @@ function siguienteActivo(G: EstadoMagnate, ctx: Ctx, desde: number): number {
 }
 
 const sv = <F extends (...a: any[]) => any>(move: F) => ({ move, client: false as const });
+
+/** Lo que cualquiera puede hacer en cualquier momento, también fuera de su turno. */
+const movimientosSiempre = {
+  construir: sv(construir),
+  venderCasa: sv(venderCasa),
+  hipotecar: sv(hipotecar),
+  deshipotecar: sv(deshipotecar),
+  pujar: sv(pujar),
+  retirarse: sv(retirarse),
+  responderIntercambio: sv(responderIntercambio),
+  declararQuiebra: sv(declararQuiebra),
+  abandonar: sv(abandonar),
+};
 
 export const JuegoMagnate: Game<EstadoMagnate> = {
   name: 'magnate',
@@ -509,6 +676,7 @@ export const JuegoMagnate: Game<EstadoMagnate> = {
       etapa: 'tirar',
       etapaTrasDeuda: 'fin',
       dados: null,
+      tiradas: 0,
       doblesSeguidos: 0,
       puedeTirarOtraVez: false,
       ultimaTarjeta: null,
@@ -516,7 +684,12 @@ export const JuegoMagnate: Game<EstadoMagnate> = {
       contadorLog: 0,
       oferta: null,
       ronda: 1,
-      rondaMax: RONDAS_MAXIMAS,
+      rondaMax: 0,
+      subasta: null,
+      colaSubastas: [],
+      etapaTrasSubasta: 'fin',
+      casasBanco: CASAS_BANCO,
+      hotelesBanco: HOTELES_BANCO,
     };
     ctx.playOrder.forEach((p, i) => {
       G.jugadores[p] = {
@@ -537,21 +710,15 @@ export const JuegoMagnate: Game<EstadoMagnate> = {
   },
 
   moves: {
+    ...movimientosSiempre,
     tirarDados: sv(tirarDados),
     pagarCarcel: sv(pagarCarcel),
     usarTarjetaLibre: sv(usarTarjetaLibre),
     comprar: sv(comprar),
     noComprar: sv(noComprar),
-    construir: sv(construir),
-    venderCasa: sv(venderCasa),
-    hipotecar: sv(hipotecar),
-    deshipotecar: sv(deshipotecar),
     terminarTurno: sv(terminarTurno),
-    declararQuiebra: sv(declararQuiebra),
     proponerIntercambio: sv(proponerIntercambio),
     cancelarIntercambio: sv(cancelarIntercambio),
-    responderIntercambio: sv(responderIntercambio),
-    abandonar: sv(abandonar),
   },
 
   turn: {
@@ -560,16 +727,15 @@ export const JuegoMagnate: Game<EstadoMagnate> = {
       next: ({ G, ctx }) => siguienteActivo(G, ctx, ctx.playOrderPos),
     },
     activePlayers: { currentPlayer: Stage.NULL, others: 'espera' },
-    stages: { espera: { moves: { abandonar: sv(abandonar), responderIntercambio: sv(responderIntercambio) } } },
+    stages: { espera: { moves: movimientosSiempre } },
     onBegin: ({ G, ctx }) => {
       const p = ctx.currentPlayer;
       G.oferta = null;
-      // Arranca una ronda nueva cuando le vuelve a tocar al primero de los que siguen en pie.
       if (ctx.turn > 1 && p === jugadoresActivos(G, ctx.playOrder)[0]) G.ronda += 1;
       G.doblesSeguidos = 0;
       G.puedeTirarOtraVez = false;
       G.dados = null;
-      // Si en el turno de otro quedó con dinero negativo (p. ej. "cobrás $10 de cada jugador"), primero lo cubre.
+      // Si fuera de su turno quedó con dinero negativo (p. ej. "cobrá $10 de cada jugador"), primero lo cubre.
       if (G.jugadores[p].dinero < 0) {
         G.etapa = 'deuda';
         G.etapaTrasDeuda = 'tirar';

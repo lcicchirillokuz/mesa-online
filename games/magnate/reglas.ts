@@ -13,7 +13,7 @@ import {
   type Mazo,
 } from './datos';
 
-export type Etapa = 'tirar' | 'comprar' | 'fin' | 'deuda';
+export type Etapa = 'tirar' | 'comprar' | 'subasta' | 'fin' | 'deuda';
 
 export interface JugadorMagnate {
   color: string;
@@ -41,9 +41,12 @@ export interface Oferta {
   /** Propiedades que da quien propone. */
   da: number[];
   plataDa: number;
+  /** Cantidad de tarjetas "Salís libre de la cárcel" que da. */
+  libresDa: number;
   /** Propiedades que pide a cambio. */
   pide: number[];
   plataPide: number;
+  libresPide: number;
 }
 
 export interface EstadoMagnate {
@@ -55,6 +58,8 @@ export interface EstadoMagnate {
   /** Etapa a la que se vuelve al salir de la deuda. */
   etapaTrasDeuda: Etapa;
   dados: [number, number] | null;
+  /** Cuántas veces se tiraron los dados en la partida (para animar). */
+  tiradas: number;
   doblesSeguidos: number;
   puedeTirarOtraVez: boolean;
   ultimaTarjeta: { mazo: Mazo; texto: string; n: number } | null;
@@ -64,8 +69,25 @@ export interface EstadoMagnate {
   oferta: Oferta | null;
   /** Ronda actual (sube cuando le vuelve a tocar al primero que sigue en pie). */
   ronda: number;
-  /** Al terminar esta ronda gana el de mayor patrimonio. */
+  /** Si es mayor que 0, al terminar esa ronda gana el de mayor patrimonio. 0 = reglas clásicas, sin límite. */
   rondaMax: number;
+  /** Subasta en curso (cuando alguien no compra, o propiedades de un jugador quebrado con el banco). */
+  subasta: Subasta | null;
+  /** Propiedades que esperan su subasta. */
+  colaSubastas: number[];
+  /** Etapa a la que vuelve el jugador en turno cuando terminan las subastas. */
+  etapaTrasSubasta: Etapa;
+  /** Casas y hoteles que le quedan al banco (32 y 12 en el juego clásico). */
+  casasBanco: number;
+  hotelesBanco: number;
+}
+
+export interface Subasta {
+  pos: number;
+  mejor: number;
+  ganador: string | null;
+  /** Los que ya se retiraron (o no juegan más). */
+  fuera: string[];
 }
 
 export const estaActivo = (j: JugadorMagnate) => !j.quebrado && !j.abandono;
@@ -116,6 +138,7 @@ export function puedeConstruir(G: EstadoMagnate, p: string, pos: number): boolea
   if (grupo.some((i) => G.props[i].hipotecada)) return false;
   const minimo = Math.min(...grupo.map((i) => G.props[i].casas));
   if (e.casas > minimo) return false;
+  if (e.casas === 4 ? G.hotelesBanco < 1 : G.casasBanco < 1) return false;
   return G.jugadores[p].dinero >= c.precioCasa;
 }
 
@@ -176,12 +199,19 @@ export function patrimonio(G: EstadoMagnate, p: string): number {
 }
 
 /** Estación más cercana hacia adelante. */
-export function estacionCercana(pos: number): number {
+export function cercana(pos: number, tipo: 'estacion' | 'servicio'): number {
   for (let k = 1; k <= 40; k++) {
     const i = (pos + k) % 40;
-    if (CASILLAS[i].tipo === 'estacion') return i;
+    if (CASILLAS[i].tipo === tipo) return i;
   }
   return pos;
+}
+
+/** Participantes que siguen en la subasta. */
+export function enSubasta(G: EstadoMagnate, orden: string[]): string[] {
+  const s = G.subasta;
+  if (!s) return [];
+  return jugadoresActivos(G, orden).filter((p) => !s.fuera.includes(p));
 }
 
 /** ¿Se puede pasar esta propiedad a otro? (no si su grupo tiene casas) */
@@ -203,7 +233,9 @@ export function ofertaValida(G: EstadoMagnate, o: Oferta): boolean {
   const para = G.jugadores[o.para];
   if (!de || !para || !estaActivo(de) || !estaActivo(para)) return false;
   if (!listaValida(o.da) || !listaValida(o.pide) || !montoValido(o.plataDa) || !montoValido(o.plataPide)) return false;
-  if (o.da.length + o.pide.length + o.plataDa + o.plataPide === 0) return false;
+  if (!montoValido(o.libresDa) || !montoValido(o.libresPide)) return false;
+  if (o.libresDa > de.cartasLibre.length || o.libresPide > para.cartasLibre.length) return false;
+  if (o.da.length + o.pide.length + o.plataDa + o.plataPide + o.libresDa + o.libresPide === 0) return false;
   if (!o.da.every((pos) => sePuedeIntercambiar(G, o.de, pos))) return false;
   if (!o.pide.every((pos) => sePuedeIntercambiar(G, o.para, pos))) return false;
   if (o.plataDa > Math.max(0, de.dinero) || o.plataPide > Math.max(0, para.dinero)) return false;
@@ -212,7 +244,7 @@ export function ofertaValida(G: EstadoMagnate, o: Oferta): boolean {
 
 export function verificarVictoria(G: EstadoMagnate, orden: string[]) {
   const activos = jugadoresActivos(G, orden);
-  if (G.ronda > G.rondaMax && activos.length > 1) {
+  if (G.rondaMax > 0 && G.ronda > G.rondaMax && activos.length > 1) {
     const ganador = [...activos].sort((a, b) => patrimonio(G, b) - patrimonio(G, a))[0];
     return { ganador, motivo: `Se jugaron las ${G.rondaMax} rondas: tiene el mayor patrimonio ($${patrimonio(G, ganador)}).` };
   }

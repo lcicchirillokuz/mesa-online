@@ -7,16 +7,25 @@ import {
   alquiler,
   puedeConstruir,
   puedeHipotecar,
+  enSubasta,
   puedeVender,
   sePuedeIntercambiar,
   type EstadoMagnate,
 } from './reglas';
 
 /** Cliente con el estado inicial retocado por `ajustar`. */
-function cliente(numPlayers: number, ajustar?: (G: EstadoMagnate) => void, seed = 'prueba') {
+function cliente(numPlayers: number, ajustar?: (G: EstadoMagnate) => void, seed = 'prueba', alEmpezar?: (G: EstadoMagnate) => void) {
+  const onBegin = JuegoMagnate.turn!.onBegin!;
   const juego: Game<EstadoMagnate> = {
     ...JuegoMagnate,
     seed,
+    turn: {
+      ...JuegoMagnate.turn,
+      onBegin: (a: any) => {
+        (onBegin as any)(a);
+        if (a.ctx.turn === 1) alEmpezar?.(a.G);
+      },
+    },
     setup: (c: any) => {
       const G = (JuegoMagnate.setup as any)(c);
       ajustar?.(G);
@@ -165,6 +174,8 @@ describe('partida', () => {
     const s = estado(c);
     expect(s.G.props[1].dueno).toBe('1');
     expect(s.G.jugadores['0'].quebrado).toBe(true);
+    // el acreedor se queda con lo que tenía el quebrado (-500) y paga 10% de interés por la hipotecada
+    expect(s.G.jugadores['1'].dinero).toBe(DINERO_INICIAL - 500 - 3);
     expect(s.ctx.gameover).toMatchObject({ ganador: '1' });
   });
 
@@ -175,6 +186,7 @@ describe('partida', () => {
     como(c, '2').abandonar();
     const s = estado(c);
     expect(s.G.props[5].dueno).toBeNull();
+    expect(s.G.subasta?.pos).toBe(5); // vuelve al banco y se subasta
     expect(s.G.jugadores['2'].abandono).toBe(true);
     expect(s.ctx.gameover).toBeUndefined();
   });
@@ -185,12 +197,12 @@ describe('partida', () => {
       G.props[3].dueno = '1';
     });
     // no puede pedir algo que el otro no tiene, ni más plata de la que tiene
-    como(c, '0').proponerIntercambio({ para: '1', da: [1], plataDa: 0, pide: [5], plataPide: 0 });
+    como(c, '0').proponerIntercambio({ para: '1', da: [1], plataDa: 0, libresDa: 0, pide: [5], plataPide: 0, libresPide: 0 });
     expect(estado(c).G.oferta).toBeNull();
-    como(c, '0').proponerIntercambio({ para: '1', da: [], plataDa: 0, pide: [3], plataPide: 99999 });
+    como(c, '0').proponerIntercambio({ para: '1', da: [], plataDa: 0, libresDa: 0, pide: [3], plataPide: 99999, libresPide: 0 });
     expect(estado(c).G.oferta).toBeNull();
     // propuesta válida: Villa Lugano + $100 por Mataderos
-    como(c, '0').proponerIntercambio({ para: '1', da: [1], plataDa: 100, pide: [3], plataPide: 0 });
+    como(c, '0').proponerIntercambio({ para: '1', da: [1], plataDa: 100, libresDa: 0, pide: [3], plataPide: 0, libresPide: 0 });
     expect(estado(c).G.oferta).not.toBeNull();
     como(c, '1').responderIntercambio(true);
     const G = estado(c).G;
@@ -206,12 +218,14 @@ describe('partida', () => {
       G.rondaMax = 1;
       G.props[39].dueno = '1';
     });
-    for (let k = 0; k < 20 && !estado(c).ctx.gameover; k++) {
+    for (let k = 0; k < 40 && !estado(c).ctx.gameover; k++) {
       const s = estado(c);
       const m = como(c, s.ctx.currentPlayer);
       if (s.G.etapa === 'tirar') m.tirarDados();
       else if (s.G.etapa === 'comprar') m.noComprar();
-      else if (s.G.etapa === 'fin') m.terminarTurno();
+      else if (s.G.etapa === 'subasta') {
+        for (const q of enSubasta(s.G, s.ctx.playOrder)) como(c, q).retirarse();
+      } else if (s.G.etapa === 'fin') m.terminarTurno();
       else m.declararQuiebra();
     }
     expect(estado(c).ctx.gameover).toBeDefined();
@@ -235,7 +249,7 @@ function buscarTrato(G: EstadoMagnate, p: string) {
     if (q === null || !sePuedeIntercambiar(G, q, pos)) continue;
     const plataDa = Math.min(G.jugadores[p].dinero, precioDe(pos) * 2);
     if (plataDa <= 0) continue;
-    return { para: q, da: [], plataDa, pide: [pos], plataPide: 0 };
+    return { para: q, da: [], plataDa, libresDa: 0, pide: [pos], plataPide: 0, libresPide: 0 };
   }
   return null;
 }
@@ -260,7 +274,7 @@ function jugarSola(numPlayers: number, seed: string, maxMovimientos = 6000) {
       expect(e.casas).toBeGreaterThanOrEqual(0);
       expect(e.casas).toBeLessThanOrEqual(5);
     }
-    if (G.etapa !== 'deuda') expect(j.dinero).toBeGreaterThanOrEqual(0);
+    if (G.etapa !== 'deuda' && G.etapa !== 'comprar' && G.etapa !== 'subasta' && j.dinero < 0) throw new Error(G.etapa + ' ' + j.dinero + '\n' + G.log.slice(-8).map((l) => l.texto).join('\n'));
 
     switch (G.etapa) {
       case 'tirar':
@@ -272,6 +286,15 @@ function jugarSola(numPlayers: number, seed: string, maxMovimientos = 6000) {
         if (j.dinero >= precioDe(j.pos)) m.comprar();
         else m.noComprar();
         break;
+      case 'subasta': {
+        // cada participante puja hasta el precio de lista si le alcanza; si no, se retira
+        const sub = G.subasta!;
+        const quien = enSubasta(G, s.ctx.playOrder).find((q) => q !== sub.ganador)!;
+        const oferta = sub.mejor + 10;
+        if (oferta <= precioDe(sub.pos) && oferta <= G.jugadores[quien].dinero) como(c, quien).pujar(oferta);
+        else como(c, quien).retirarse();
+        break;
+      }
       case 'fin': {
         if (G.oferta) {
           como(c, G.oferta.para).responderIntercambio(true);
@@ -302,6 +325,84 @@ function jugarSola(numPlayers: number, seed: string, maxMovimientos = 6000) {
   }
   return estado(c);
 }
+
+describe('reglas oficiales', () => {
+  it('16 tarjetas en cada mazo', () => {
+    const G = estado(cliente(2)).G;
+    expect(G.cantidadMazo.suerte).toBe(16);
+    expect(G.cantidadMazo.comunidad).toBe(16);
+  });
+
+  it('si no la compra, se subasta entre todos y gana la oferta más alta', () => {
+    // forzamos la etapa de compra parando al jugador 0 en Villa Lugano
+    const c2 = cliente(3, undefined, 'prueba', (G) => {
+      G.jugadores['0'].pos = 1;
+      G.etapa = 'comprar';
+    });
+    como(c2, '0').noComprar();
+    expect(estado(c2).G.subasta?.pos).toBe(1);
+    como(c2, '1').pujar(10);
+    como(c2, '2').pujar(30);
+    como(c2, '0').pujar(20); // menor que la mejor: no vale
+    expect(estado(c2).G.subasta?.mejor).toBe(30);
+    como(c2, '2').retirarse(); // el que va ganando no se puede retirar
+    expect(estado(c2).G.subasta?.ganador).toBe('2');
+    como(c2, '0').retirarse();
+    como(c2, '1').retirarse();
+    const G = estado(c2).G;
+    expect(G.subasta).toBeNull();
+    expect(G.props[1].dueno).toBe('2');
+    expect(G.jugadores['2'].dinero).toBe(DINERO_INICIAL - 30);
+    expect(G.etapa).toBe('fin');
+  });
+
+  it('el banco tiene 32 casas: sin casas no se construye', () => {
+    const c = cliente(2, (G) => {
+      G.props[1].dueno = '0';
+      G.props[3].dueno = '0';
+      G.casasBanco = 1;
+    });
+    como(c, '0').construir(1);
+    como(c, '0').construir(3);
+    const G = estado(c).G;
+    expect(G.props[1].casas).toBe(1);
+    expect(G.props[3].casas).toBe(0);
+    expect(G.casasBanco).toBe(0);
+  });
+
+  it('el hotel devuelve 4 casas al banco', () => {
+    const c = cliente(2, (G) => {
+      G.props[1] = { dueno: '0', casas: 4, hipotecada: false };
+      G.props[3] = { dueno: '0', casas: 4, hipotecada: false };
+      G.casasBanco = 24;
+    });
+    como(c, '0').construir(1);
+    const G = estado(c).G;
+    expect(G.props[1].casas).toBe(5);
+    expect(G.casasBanco).toBe(28);
+    expect(G.hotelesBanco).toBe(11);
+  });
+
+  it('se puede hipotecar fuera del propio turno', () => {
+    const c = cliente(2, (G) => {
+      G.props[39].dueno = '1';
+    });
+    como(c, '1').hipotecar(39);
+    expect(estado(c).G.props[39].hipotecada).toBe(true);
+    expect(estado(c).G.jugadores['1'].dinero).toBe(DINERO_INICIAL + 200);
+  });
+
+  it('recibir una propiedad hipotecada en un intercambio cobra 10% de interés', () => {
+    const c = cliente(2, (G) => {
+      G.props[39] = { dueno: '1', casas: 0, hipotecada: true };
+    });
+    como(c, '0').proponerIntercambio({ para: '1', da: [], plataDa: 100, libresDa: 0, pide: [39], plataPide: 0, libresPide: 0 });
+    como(c, '1').responderIntercambio(true);
+    const G = estado(c).G;
+    expect(G.props[39].dueno).toBe('0');
+    expect(G.jugadores['0'].dinero).toBe(DINERO_INICIAL - 100 - 20);
+  });
+});
 
 describe('partidas simuladas', () => {
   for (const n of [2, 3, 4, 6]) {

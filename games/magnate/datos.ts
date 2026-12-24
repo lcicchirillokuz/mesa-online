@@ -125,6 +125,7 @@ export function precioDe(pos: number): number {
 export type EfectoTarjeta =
   | { tipo: 'ir'; destino: number }
   | { tipo: 'estacionCercana' }
+  | { tipo: 'servicioCercano' }
   | { tipo: 'atras'; casillas: number }
   | { tipo: 'carcel' }
   | { tipo: 'cobrar'; monto: number }
@@ -141,38 +142,48 @@ export interface Tarjeta {
 
 export type Mazo = 'suerte' | 'comunidad';
 
+/** Las 16 tarjetas de cada mazo del juego clásico, con los nombres de este tablero. */
 export const TARJETAS: Record<Mazo, Tarjeta[]> = {
   suerte: [
-    { texto: 'Avanzá hasta la Salida y cobrá $200.', efecto: { tipo: 'ir', destino: 0 } },
     { texto: 'Avanzá hasta Puerto Madero.', efecto: { tipo: 'ir', destino: 39 } },
-    { texto: 'Avanzá hasta Floresta. Si pasás por la Salida, cobrás $200.', efecto: { tipo: 'ir', destino: 11 } },
-    { texto: 'Avanzá hasta Saavedra. Si pasás por la Salida, cobrás $200.', efecto: { tipo: 'ir', destino: 21 } },
-    { texto: 'Avanzá hasta la estación más cercana.', efecto: { tipo: 'estacionCercana' } },
+    { texto: 'Avanzá hasta la Salida. Cobrá $200.', efecto: { tipo: 'ir', destino: 0 } },
+    { texto: 'Avanzá hasta Colegiales. Si pasás por la Salida, cobrá $200.', efecto: { tipo: 'ir', destino: 24 } },
+    { texto: 'Avanzá hasta Floresta. Si pasás por la Salida, cobrá $200.', efecto: { tipo: 'ir', destino: 11 } },
+    { texto: 'Avanzá hasta la estación más cercana. Si tiene dueño, pagale el doble del alquiler. Si no, podés comprarla.', efecto: { tipo: 'estacionCercana' } },
+    { texto: 'Avanzá hasta la estación más cercana. Si tiene dueño, pagale el doble del alquiler. Si no, podés comprarla.', efecto: { tipo: 'estacionCercana' } },
+    { texto: 'Avanzá hasta el servicio más cercano. Si tiene dueño, tirá los dados y pagale 10 veces lo que salga. Si no, podés comprarlo.', efecto: { tipo: 'servicioCercano' } },
+    { texto: 'El banco te paga un dividendo de $50.', efecto: { tipo: 'cobrar', monto: 50 } },
+    { texto: 'Salís libre de la cárcel. Guardá esta tarjeta hasta usarla o venderla.', efecto: { tipo: 'libre' } },
     { texto: 'Retrocedé 3 casillas.', efecto: { tipo: 'atras', casillas: 3 } },
-    { texto: 'Andá directo a la cárcel, sin pasar por la Salida.', efecto: { tipo: 'carcel' } },
-    { texto: 'El banco te paga dividendos: cobrás $50.', efecto: { tipo: 'cobrar', monto: 50 } },
-    { texto: 'Tu plazo fijo venció: cobrás $150.', efecto: { tipo: 'cobrar', monto: 150 } },
-    { texto: 'Multa por exceso de velocidad: pagás $15.', efecto: { tipo: 'pagar', monto: 15 } },
-    { texto: 'Te eligieron presidente del consorcio: pagás $50 a cada jugador.', efecto: { tipo: 'pagarCada', monto: 50 } },
-    { texto: 'Arreglos generales: pagás $25 por casa y $100 por hotel.', efecto: { tipo: 'reparaciones', casa: 25, hotel: 100 } },
-    { texto: 'Salís libre de la cárcel. Guardá esta tarjeta hasta usarla.', efecto: { tipo: 'libre' } },
+    { texto: 'Andá a la cárcel. Directo, sin pasar por la Salida y sin cobrar $200.', efecto: { tipo: 'carcel' } },
+    { texto: 'Arreglos generales en tus propiedades: pagá $25 por cada casa y $100 por cada hotel.', efecto: { tipo: 'reparaciones', casa: 25, hotel: 100 } },
+    { texto: 'Multa por exceso de velocidad: $15.', efecto: { tipo: 'pagar', monto: 15 } },
+    { texto: 'Hacé un viaje hasta la Estación Constitución. Si pasás por la Salida, cobrá $200.', efecto: { tipo: 'ir', destino: 5 } },
+    { texto: 'Te eligieron presidente del directorio. Pagale $50 a cada jugador.', efecto: { tipo: 'pagarCada', monto: 50 } },
+    { texto: 'Venció tu préstamo para construir. Cobrá $150.', efecto: { tipo: 'cobrar', monto: 150 } },
   ],
   comunidad: [
-    { texto: 'Avanzá hasta la Salida y cobrá $200.', efecto: { tipo: 'ir', destino: 0 } },
-    { texto: 'Error del banco a tu favor: cobrás $200.', efecto: { tipo: 'cobrar', monto: 200 } },
-    { texto: 'Consulta médica: pagás $50.', efecto: { tipo: 'pagar', monto: 50 } },
-    { texto: 'Vendiste acciones: cobrás $50.', efecto: { tipo: 'cobrar', monto: 50 } },
-    { texto: 'Salís libre de la cárcel. Guardá esta tarjeta hasta usarla.', efecto: { tipo: 'libre' } },
-    { texto: 'Andá directo a la cárcel, sin pasar por la Salida.', efecto: { tipo: 'carcel' } },
-    { texto: '¡Es tu cumpleaños! Cobrás $10 de cada jugador.', efecto: { tipo: 'cobrarCada', monto: 10 } },
-    { texto: 'Devolución de impuestos: cobrás $20.', efecto: { tipo: 'cobrar', monto: 20 } },
-    { texto: 'Cobrás el seguro de vida: $100.', efecto: { tipo: 'cobrar', monto: 100 } },
-    { texto: 'Gastos de hospital: pagás $100.', efecto: { tipo: 'pagar', monto: 100 } },
-    { texto: 'Arreglos en la vereda: pagás $40 por casa y $115 por hotel.', efecto: { tipo: 'reparaciones', casa: 40, hotel: 115 } },
+    { texto: 'Avanzá hasta la Salida. Cobrá $200.', efecto: { tipo: 'ir', destino: 0 } },
+    { texto: 'Error del banco a tu favor. Cobrá $200.', efecto: { tipo: 'cobrar', monto: 200 } },
+    { texto: 'Honorarios del médico. Pagá $50.', efecto: { tipo: 'pagar', monto: 50 } },
+    { texto: 'Por la venta de acciones cobrás $50.', efecto: { tipo: 'cobrar', monto: 50 } },
+    { texto: 'Salís libre de la cárcel. Guardá esta tarjeta hasta usarla o venderla.', efecto: { tipo: 'libre' } },
+    { texto: 'Andá a la cárcel. Directo, sin pasar por la Salida y sin cobrar $200.', efecto: { tipo: 'carcel' } },
+    { texto: 'Venció tu fondo de vacaciones. Cobrá $100.', efecto: { tipo: 'cobrar', monto: 100 } },
+    { texto: 'Devolución de impuestos. Cobrá $20.', efecto: { tipo: 'cobrar', monto: 20 } },
+    { texto: 'Es tu cumpleaños. Cobrá $10 de cada jugador.', efecto: { tipo: 'cobrarCada', monto: 10 } },
+    { texto: 'Venció tu seguro de vida. Cobrá $100.', efecto: { tipo: 'cobrar', monto: 100 } },
+    { texto: 'Gastos de hospital. Pagá $100.', efecto: { tipo: 'pagar', monto: 100 } },
+    { texto: 'Cuota del colegio. Pagá $50.', efecto: { tipo: 'pagar', monto: 50 } },
+    { texto: 'Honorarios por una consultoría. Cobrá $25.', efecto: { tipo: 'cobrar', monto: 25 } },
+    { texto: 'Te toca arreglar la calle: pagá $40 por cada casa y $115 por cada hotel.', efecto: { tipo: 'reparaciones', casa: 40, hotel: 115 } },
+    { texto: 'Ganaste el segundo premio en un concurso de belleza. Cobrá $10.', efecto: { tipo: 'cobrar', monto: 10 } },
     { texto: 'Heredás $100.', efecto: { tipo: 'cobrar', monto: 100 } },
-    { texto: 'Ganaste un concurso de belleza: cobrás $10.', efecto: { tipo: 'cobrar', monto: 10 } },
   ],
 };
+
+export const CASAS_BANCO = 32;
+export const HOTELES_BANCO = 12;
 
 export const COLORES_JUGADOR = [
   { id: 'rojo', nombre: 'Rojo', hex: '#ef4444' },
