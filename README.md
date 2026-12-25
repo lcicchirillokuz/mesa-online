@@ -4,6 +4,7 @@ Plataforma para jugar juegos de mesa por turnos **online con amigos, en salas pr
 
 Juegos incluidos:
 - **Conquista** — estrategia de conquista mundial (50 países, dados, tarjetas y objetivos secretos), de 2 a 6 jugadores.
+- **Magnate** — comprá barrios de Buenos Aires, construí casas y hoteles, intercambiá y fundí a tus amigos, de 2 a 6 jugadores (reglas en [games/magnate/REGLAS.md](games/magnate/REGLAS.md)).
 - **Ta-te-ti** — el clásico, para probar que todo anda.
 
 > Conquista está inspirado en el clásico juego argentino de estrategia; "TEG" es una marca registrada,

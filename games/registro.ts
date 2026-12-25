@@ -5,8 +5,9 @@
 import type { ModuloJuego } from './tipos';
 import { modulo as tateti } from './tateti';
 import { modulo as teg } from './teg';
+import { modulo as magnate } from './magnate';
 
-export const JUEGOS: ModuloJuego[] = [teg, tateti];
+export const JUEGOS: ModuloJuego[] = [teg, magnate, tateti];
 
 export function buscarJuego(id: string): ModuloJuego | undefined {
   return JUEGOS.find((j) => j.meta.id === id);
