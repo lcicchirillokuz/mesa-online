@@ -180,7 +180,7 @@ function resolverCasilla(G: EstadoMagnate, ctx: Ctx, random: any, p: string, mod
       const mazo: Mazo = c.tipo;
       const idx = sacarTarjeta(G, mazo);
       const t = TARJETAS[mazo][idx];
-      G.ultimaTarjeta = { mazo, texto: t.texto, n: G.contadorLog + 1 };
+      G.ultimaTarjeta = { mazo, texto: t.texto, n: G.contadorLog + 1, jugador: p };
       registrar(G, `${nombreJ(G, p)} saca ${mazo === 'suerte' ? 'Suerte' : 'Caja Comunitaria'}: "${t.texto}"`);
       const ef = t.efecto;
       switch (ef.tipo) {

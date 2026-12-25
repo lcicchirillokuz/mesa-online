@@ -1,0 +1,256 @@
+/* ============================================================ Magnate: cartas físicas */
+
+/* ------------------------------------------------------------ título de propiedad */
+.mgc-titulo {
+  container-type: inline-size;
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  padding: 3.2%;
+  border-radius: 4px;
+  background: #fffdf7;
+  color: #111827;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .6) inset, 0 4px 12px rgba(0, 0, 0, .35);
+  text-align: center;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  user-select: none;
+}
+.mgc-marco {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 3.5cqw;
+  gap: 1.6cqw;
+  border: 0.8cqw solid #111827;
+  border-radius: 1.4cqw;
+  font-size: 6.4cqw;
+  line-height: 1.2;
+  overflow: hidden;
+}
+.mgc-franja {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: .5cqw;
+  min-height: 25cqw;
+  margin: -3.5cqw -3.5cqw 0;
+  padding: 2cqw 3cqw;
+  border-bottom: 0.8cqw solid #111827;
+}
+.mgc-franja small { font-size: 4.6cqw; font-weight: 700; letter-spacing: .12em; }
+.mgc-franja strong { font-size: 8.6cqw; font-weight: 900; line-height: 1.05; text-transform: uppercase; overflow-wrap: anywhere; }
+.mgc-alquiler { margin: 0; font-size: 7.4cqw; font-weight: 800; }
+.mgc-tabla { width: 100%; border-collapse: collapse; font-size: 6.2cqw; }
+.mgc-tabla td { padding: .35cqw 0; text-align: left; }
+.mgc-tabla td:last-child { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
+.mgc-tabla tr.actual td, .mgc-alquiler.actual { background: #fde68a; }
+.mgc-alquiler.actual { border-radius: 1cqw; }
+.mgc-costos { display: flex; flex-direction: column; gap: .4cqw; padding-top: 1.6cqw; border-top: 0.4cqw solid #111827; font-size: 5.6cqw; }
+.mgc-pie { margin: auto 0 0; font-size: 5cqw; line-height: 1.25; color: #374151; }
+
+/* estaciones y servicios: misma altura de encabezado que las calles, así se leen en la pila */
+.mgc-encabezado-especial {
+  display: flex;
+  align-items: center;
+  gap: 2.5cqw;
+  min-height: 25cqw;
+  margin: -3.5cqw -3.5cqw 0;
+  padding: 2cqw 3.5cqw;
+  border-bottom: 0.8cqw solid #111827;
+  background: #f3f4f6;
+  text-align: left;
+}
+.mgc-icono-titulo { font-size: 13cqw; line-height: 1; flex: 0 0 auto; }
+.mgc-nombre-especial { font-size: 6.6cqw; font-weight: 900; text-transform: uppercase; line-height: 1.05; overflow-wrap: anywhere; }
+.mgc-texto-servicio { margin: 0; font-size: 6cqw; line-height: 1.25; }
+.mgc-especial .mgc-costos { margin-top: auto; }
+
+/* dorso hipotecado */
+.mgc-hipotecada { background: #f1ede2; }
+.mgc-hipotecada .mgc-marco { justify-content: flex-start; align-items: center; background: repeating-linear-gradient(135deg, transparent 0 5cqw, rgba(17, 24, 39, .045) 5cqw 10cqw); }
+.mgc-hip-cinta { align-self: stretch; display: flex; align-items: center; justify-content: center; min-height: 25cqw; margin: -3.5cqw -3.5cqw 0; padding: 2cqw 3cqw; font-size: 8.4cqw; font-weight: 900; text-transform: uppercase; line-height: 1.05; border-bottom: 0.8cqw solid #111827; overflow-wrap: anywhere; }
+.mgc-hip-sello {
+  margin: 8cqw 0 3cqw;
+  padding: 2cqw 4cqw;
+  border: 1cqw solid #b91c1c;
+  border-radius: 2cqw;
+  color: #b91c1c;
+  font-size: 10cqw;
+  font-weight: 900;
+  letter-spacing: .06em;
+  transform: rotate(-10deg);
+}
+.mgc-hip-texto { margin: 0; font-size: 6.6cqw; }
+
+/* ------------------------------------------------------------ tarjeta de Suerte / Caja Comunitaria */
+.mgc-capa {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  pointer-events: none; /* no bloquea el resto de la pantalla */
+  background: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, .45), rgba(0, 0, 0, 0) 70%);
+}
+.mgc-capa-centro {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .7rem;
+  width: min(440px, 92vw);
+  perspective: 1200px;
+  animation: mgcAparecer .35s ease-out both;
+}
+.mgc-quien {
+  margin: 0;
+  padding: .3rem .8rem;
+  border-radius: 999px;
+  background: rgba(8, 26, 20, .9);
+  border: 1px solid rgba(255, 255, 255, .18);
+  color: #fff;
+  font-weight: 700;
+  font-size: .95rem;
+  text-align: center;
+}
+.mgc-tarjeta-giro {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 8 / 5;
+  transform-style: preserve-3d;
+  animation: mgcGiro .9s cubic-bezier(.2, .7, .2, 1) .15s both;
+}
+.mgc-cara {
+  position: absolute;
+  inset: 0;
+  container-type: inline-size;
+  border-radius: 12px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  box-shadow: 0 18px 45px rgba(0, 0, 0, .55);
+}
+.mgc-frente-mazo { padding: 2.4%; background: #fffaf0; color: #111827; text-align: center; }
+.mgc-dorso-mazo {
+  transform: rotateY(180deg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2cqw;
+  color: #fff;
+  border: 2.2cqw solid #fff;
+}
+.suerte .mgc-dorso-mazo { background: radial-gradient(circle at 50% 40%, #fb923c, #c2410c); }
+.comunidad .mgc-dorso-mazo { background: radial-gradient(circle at 50% 40%, #38bdf8, #0369a1); }
+.mgc-icono-grande { font-size: 20cqw; font-weight: 900; line-height: 1; text-shadow: 0 1cqw 0 rgba(0, 0, 0, .25); }
+.mgc-titulo-mazo { font-size: 6cqw; font-weight: 900; letter-spacing: .14em; }
+
+.mgc-frente-mazo .mgc-marco { border-width: .6cqw; border-radius: 1.4cqw; padding: 3cqw 5cqw; gap: 2cqw; justify-content: center; font-size: 5cqw; }
+.suerte .mgc-frente-mazo .mgc-marco { border-color: #c2410c; background: linear-gradient(180deg, #fff7ed, #ffedd5); }
+.comunidad .mgc-frente-mazo .mgc-marco { border-color: #0369a1; background: linear-gradient(180deg, #f0f9ff, #e0f2fe); }
+.mgc-frente-mazo header { display: flex; align-items: center; justify-content: center; gap: 2.4cqw; }
+.mgc-frente-mazo header strong { font-size: 5.6cqw; font-weight: 900; letter-spacing: .14em; }
+.suerte .mgc-frente-mazo header strong { color: #9a3412; }
+.comunidad .mgc-frente-mazo header strong { color: #075985; }
+.mgc-icono-mazo {
+  display: inline-grid;
+  place-items: center;
+  width: 9cqw;
+  height: 9cqw;
+  border-radius: 50%;
+  font-size: 5.6cqw;
+  font-weight: 900;
+  color: #fff;
+}
+.suerte .mgc-icono-mazo { background: #ea580c; }
+.comunidad .mgc-icono-mazo { background: #0284c7; }
+.mgc-texto-tarjeta { margin: 0; font-size: 5.4cqw; font-weight: 600; line-height: 1.3; color: #111827; }
+.mgc-aceptar { margin: 0; width: auto; min-width: 10rem; padding-left: 1.6rem; padding-right: 1.6rem; }
+
+@keyframes mgcAparecer { from { opacity: 0; transform: translateY(18px) scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes mgcGiro { from { transform: rotateY(180deg) rotateZ(-4deg) scale(.75); } 60% { transform: rotateY(-8deg) scale(1.03); } to { transform: rotateY(0) scale(1); } }
+
+/* ------------------------------------------------------------ panel: lista / cartas */
+.mgc-selector { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: rgba(0, 0, 0, .3); }
+.mgc-selector .boton { padding: .2rem .55rem; }
+
+.mgc-pilas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: .9rem .7rem;
+  align-items: start;
+}
+.mgc-pila { display: flex; flex-direction: column; }
+.mgc-en-pila {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  transition: transform .15s ease;
+  text-align: inherit;
+}
+.mgc-en-pila + .mgc-en-pila { margin-top: -112%; } /* se ve la franja de color de la de abajo, como una pila real */
+.mgc-en-pila:nth-child(2) { transform: rotate(1.2deg); }
+.mgc-en-pila:nth-child(3) { transform: rotate(-1deg); }
+.mgc-en-pila:nth-child(4) { transform: rotate(.8deg); }
+.mgc-en-pila:hover, .mgc-en-pila:focus-visible { transform: translateY(-4px); z-index: 2; }
+.mgc-en-pila:focus-visible { outline: 2px solid #f3c46b; outline-offset: 2px; border-radius: 4px; }
+.mgc-edificios {
+  position: absolute;
+  top: -.45rem;
+  right: -.3rem;
+  padding: 0 .3rem;
+  border-radius: 999px;
+  background: #0b1916;
+  border: 1px solid rgba(255, 255, 255, .25);
+  font-size: .72rem;
+  line-height: 1.4;
+}
+
+/* ------------------------------------------------------------ carta en grande */
+.mgc-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(2, 8, 6, .62);
+  backdrop-filter: blur(2px);
+  overflow: auto;
+}
+.mgc-modal-caja {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .7rem;
+  width: min(330px, 88vw);
+  animation: mgcAparecer .25s ease-out both;
+}
+.mgc-ampliada { width: 100%; perspective: 1000px; }
+.mgc-ampliada .mgc-titulo { animation: mgcLevantar .4s ease-out both; box-shadow: 0 20px 50px rgba(0, 0, 0, .6); }
+@keyframes mgcLevantar { from { transform: rotateX(30deg) scale(.85); opacity: .3; } to { transform: none; opacity: 1; } }
+.mgc-cerrar {
+  position: absolute; top: -.6rem; right: -.6rem; z-index: 2; margin: 0;
+  display: grid; place-items: center;
+  width: 2.2rem; height: 2.2rem; padding: 0;
+  border-radius: 50%; border: 2px solid #111827;
+  background: #fff; color: #111827; font-weight: 900; font-size: 1rem;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, .4);
+}
+.mgc-cerrar:hover { background: #f3c46b; }
+.mgc-detalle { width: 100%; padding: .5rem .7rem; border-radius: 10px; background: rgba(8, 26, 20, .92); border: 1px solid rgba(255, 255, 255, .12); color: #e6ecf8; font-size: .9rem; text-align: center; }
+.mgc-detalle p { margin: .15rem 0; }
+
+/* título en el detalle de casilla del panel */
+.mgc-en-detalle { width: min(230px, 100%); margin: .3rem auto .5rem; cursor: zoom-in; display: block; padding: 0; border: none; background: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mgc-capa-centro, .mgc-tarjeta-giro, .mgc-modal-caja, .mgc-ampliada .mgc-titulo { animation: none; }
+  .mgc-en-pila { transition: none; }
+  .mgc-en-pila:nth-child(n) { transform: none; }
+}

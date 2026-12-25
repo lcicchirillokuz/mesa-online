@@ -274,6 +274,7 @@ function jugarSola(numPlayers: number, seed: string, maxMovimientos = 6000) {
       expect(e.casas).toBeGreaterThanOrEqual(0);
       expect(e.casas).toBeLessThanOrEqual(5);
     }
+    if (G.ultimaTarjeta) expect(s.ctx.playOrder).toContain(G.ultimaTarjeta.jugador); // se sabe quién la sacó
     if (G.etapa !== 'deuda' && G.etapa !== 'comprar' && G.etapa !== 'subasta' && j.dinero < 0) throw new Error(G.etapa + ' ' + j.dinero + '\n' + G.log.slice(-8).map((l) => l.texto).join('\n'));
 
     switch (G.etapa) {
