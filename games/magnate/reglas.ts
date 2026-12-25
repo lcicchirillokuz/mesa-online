@@ -62,7 +62,8 @@ export interface EstadoMagnate {
   tiradas: number;
   doblesSeguidos: number;
   puedeTirarOtraVez: boolean;
-  ultimaTarjeta: { mazo: Mazo; texto: string; n: number } | null;
+  /** La última tarjeta sacada; `jugador` es quien la sacó. */
+  ultimaTarjeta: { mazo: Mazo; texto: string; n: number; jugador?: string } | null;
   log: { n: number; texto: string }[];
   contadorLog: number;
   /** Intercambio propuesto por el jugador en turno, esperando respuesta. */

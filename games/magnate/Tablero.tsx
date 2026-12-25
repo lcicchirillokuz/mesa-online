@@ -1,7 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import type { BoardProps } from 'boardgame.io/react';
 import {
-  ALQUILER_ESTACION,
   CASILLAS,
   COLORES_JUGADOR,
   COLOR_GRUPO,
@@ -26,6 +25,7 @@ import {
   type EstadoMagnate,
 } from './reglas';
 import { hayWebGL } from './soporte';
+import { CartaAmpliada, CartasPropias, TarjetaSacada, TituloPropiedad } from './Cartas';
 import './tablero.css';
 
 // three.js se descarga solo si se usa la vista 3D
@@ -45,12 +45,14 @@ const ICONO: Partial<Record<string, string>> = {
 const PUNTOS = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
 const plata = (n: number) => `${n < 0 ? '−' : ''}$${Math.abs(n).toLocaleString('es-AR')}`;
 const CLAVE_VISTA = 'magnate-vista';
+const CLAVE_VISTA_PROPS = 'magnate-vista-propiedades';
 
 type Moves = Record<string, (...a: any[]) => void>;
 
 export default function TableroMagnate({ G, ctx, moves, playerID, matchData }: BoardProps<EstadoMagnate>) {
   const [elegida, setElegida] = useState<number | null>(null);
   const [intercambio, setIntercambio] = useState(false);
+  const [ampliada, setAmpliada] = useState<number | null>(null);
   const [vista, setVista] = useState<'3d' | '2d'>(() => {
     const guardada = typeof localStorage !== 'undefined' ? localStorage.getItem(CLAVE_VISTA) : null;
     if (guardada === '2d' || guardada === '3d') return guardada;
@@ -71,9 +73,23 @@ export default function TableroMagnate({ G, ctx, moves, playerID, matchData }: B
   const colorDe = (p: string) => COLORES_JUGADOR.find((c) => c.id === G.jugadores[p]?.color)?.hex ?? '#999';
   const nombre = (p: string) => matchData?.find((m) => String(m.id) === p)?.name ?? `Jugador ${Number(p) + 1}`;
   const m = moves as Moves;
+  const quienSaco = (p: string | undefined) => (p === undefined ? 'Tarjeta sacada' : p === yo ? 'Sacaste vos' : `La sacó ${nombre(p)}`);
 
   return (
     <div className="magnate">
+      <TarjetaSacada tarjeta={G.ultimaTarjeta} quien={quienSaco} />
+      {ampliada !== null && G.props[ampliada] && (
+        <CartaAmpliada
+          pos={ampliada}
+          hipotecada={G.props[ampliada].hipotecada}
+          casas={G.props[ampliada].casas}
+          marcar={G.props[ampliada].dueno !== null}
+          detalle={<DatosDueno G={G} pos={ampliada} nombre={nombre} />}
+          onCerrar={() => setAmpliada(null)}
+        >
+          {G.props[ampliada].dueno === yo && !G.subasta && <BotonesAdmin G={G} yo={yo} i={ampliada} m={m} largo />}
+        </CartaAmpliada>
+      )}
       <div className="mg-izquierda">
         <div className="mg-barra-vista">
           <span className="tenue chico">
@@ -102,12 +118,12 @@ export default function TableroMagnate({ G, ctx, moves, playerID, matchData }: B
               />
             </Suspense>
             <div className="mg-hud">
-              <Centro G={G} ctx={ctx} yo={yo} miTurno={miTurno} nombre={nombre} m={m} compacto />
+              <Centro G={G} ctx={ctx} yo={yo} miTurno={miTurno} nombre={nombre} m={m} verTitulo={setAmpliada} compacto />
             </div>
           </div>
         ) : (
           <Tablero2D G={G} ctx={ctx} colorDe={colorDe} elegida={elegida} setElegida={setElegida} nombre={nombre}>
-            <Centro G={G} ctx={ctx} yo={yo} miTurno={miTurno} nombre={nombre} m={m} />
+            <Centro G={G} ctx={ctx} yo={yo} miTurno={miTurno} nombre={nombre} m={m} verTitulo={setAmpliada} />
           </Tablero2D>
         )}
       </div>
@@ -116,8 +132,8 @@ export default function TableroMagnate({ G, ctx, moves, playerID, matchData }: B
         <Jugadores G={G} ctx={ctx} yo={yo} colorDe={colorDe} nombre={nombre} />
         <SubastaPanel G={G} ctx={ctx} yo={yo} nombre={nombre} m={m} />
         <OfertaPendiente G={G} yo={yo} nombre={nombre} m={m} />
-        {elegida !== null && <DetalleCasilla G={G} pos={elegida} nombre={nombre} onCerrar={() => setElegida(null)} />}
-        {mio && estaActivo(mio) && !ctx.gameover && <MisPropiedades G={G} yo={yo} m={m} />}
+        {elegida !== null && <DetalleCasilla G={G} pos={elegida} nombre={nombre} onCerrar={() => setElegida(null)} onAmpliar={setAmpliada} />}
+        {mio && estaActivo(mio) && !ctx.gameover && <MisPropiedades G={G} yo={yo} m={m} onAmpliar={setAmpliada} />}
         {miTurno && G.etapa !== 'comprar' && !G.subasta && !G.oferta && (
           <section className="mg-caja">
             {intercambio ? (
@@ -153,6 +169,7 @@ function Centro({
   miTurno,
   nombre,
   m,
+  verTitulo,
   compacto,
 }: {
   G: EstadoMagnate;
@@ -161,6 +178,7 @@ function Centro({
   miTurno: boolean;
   nombre: (p: string) => string;
   m: Moves;
+  verTitulo: (pos: number) => void;
   compacto?: boolean;
 }) {
   const mio = G.jugadores[yo];
@@ -232,6 +250,9 @@ function Centro({
               </button>
               <button className="boton" onClick={() => m.noComprar()}>
                 No, a subasta
+              </button>
+              <button className="boton" onClick={() => verTitulo(mio.pos)}>
+                🂠 Ver título
               </button>
             </>
           )}
@@ -400,7 +421,19 @@ function SubastaPanel({ G, ctx, yo, nombre, m }: { G: EstadoMagnate; ctx: any; y
   );
 }
 
-function DetalleCasilla({ G, pos, nombre, onCerrar }: { G: EstadoMagnate; pos: number; nombre: (p: string) => string; onCerrar: () => void }) {
+function DetalleCasilla({
+  G,
+  pos,
+  nombre,
+  onCerrar,
+  onAmpliar,
+}: {
+  G: EstadoMagnate;
+  pos: number;
+  nombre: (p: string) => string;
+  onCerrar: () => void;
+  onAmpliar: (pos: number) => void;
+}) {
   const c = CASILLAS[pos];
   const e = G.props[pos];
   return (
@@ -415,33 +448,10 @@ function DetalleCasilla({ G, pos, nombre, onCerrar }: { G: EstadoMagnate; pos: n
       </h3>
       {e ? (
         <>
-          <p>
-            Precio {plata(precioDe(pos))} · {e.dueno === null ? 'Del banco' : `Dueño: ${nombre(e.dueno)}`}
-            {e.hipotecada && ' · Hipotecada'}
-          </p>
-          {c.tipo === 'propiedad' && (
-            <table className="mg-tabla">
-              <tbody>
-                {['Sin casas', '1 casa', '2 casas', '3 casas', '4 casas', 'Hotel'].map((t, k) => (
-                  <tr key={t} className={e.dueno !== null && e.casas === k ? 'actual' : ''}>
-                    <td>{t}</td>
-                    <td>{plata(c.alquileres[k])}</td>
-                  </tr>
-                ))}
-                <tr>
-                  <td>Cada casa / hotel</td>
-                  <td>{plata(c.precioCasa)}</td>
-                </tr>
-              </tbody>
-            </table>
-          )}
-          {c.tipo === 'propiedad' && <p className="tenue chico">Con todo el grupo y sin casas, el alquiler se cobra doble.</p>}
-          {c.tipo === 'estacion' && <p className="tenue">Alquiler con 1, 2, 3 o 4 estaciones: {ALQUILER_ESTACION.slice(1).map(plata).join(', ')}.</p>}
-          {c.tipo === 'servicio' && <p className="tenue">Alquiler: 4 veces los dados con un servicio, 10 veces con los dos.</p>}
-          {e.dueno !== null && !e.hipotecada && c.tipo !== 'servicio' && <p>Hoy cobra {plata(alquiler(G, pos, 0))}.</p>}
-          <p className="tenue">
-            Hipoteca {plata(valorHipoteca(pos))} · levantarla {plata(costoDeshipotecar(pos))}.
-          </p>
+          <button className="mgc-en-detalle" onClick={() => onAmpliar(pos)} aria-label={`Ver el título de ${c.nombre} en grande`} title="Ver en grande">
+            <TituloPropiedad pos={pos} hipotecada={e.hipotecada} casas={e.casas} marcar={e.dueno !== null} />
+          </button>
+          <DatosDueno G={G} pos={pos} nombre={nombre} />
         </>
       ) : (
         <p className="tenue">
@@ -457,53 +467,115 @@ function DetalleCasilla({ G, pos, nombre, onCerrar }: { G: EstadoMagnate; pos: n
   );
 }
 
-function MisPropiedades({ G, yo, m }: { G: EstadoMagnate; yo: string; m: Moves }) {
+/** Dueño, estado y alquiler de hoy de una casilla comprable (debajo del título). */
+function DatosDueno({ G, pos, nombre }: { G: EstadoMagnate; pos: number; nombre: (p: string) => string }) {
+  const c = CASILLAS[pos];
+  const e = G.props[pos];
+  if (!e) return null;
+  return (
+    <>
+      <p>
+        Precio {plata(precioDe(pos))} · {e.dueno === null ? 'Del banco' : `Dueño: ${nombre(e.dueno)}`}
+        {e.hipotecada && ' · Hipotecada'}
+        {e.casas > 0 && ` · ${e.casas === 5 ? 'hotel' : `${e.casas} casa${e.casas > 1 ? 's' : ''}`}`}
+      </p>
+      {e.dueno !== null && !e.hipotecada && c.tipo !== 'servicio' && <p>Hoy cobra {plata(alquiler(G, pos, 0))}.</p>}
+      {e.hipotecada && <p className="tenue">Levantar la hipoteca: {plata(costoDeshipotecar(pos))}.</p>}
+    </>
+  );
+}
+
+/** Construir, vender casas, hipotecar y levantar hipoteca (lo que se pueda ahora). */
+function BotonesAdmin({ G, yo, i, m, largo }: { G: EstadoMagnate; yo: string; i: number; m: Moves; largo?: boolean }) {
+  const c = CASILLAS[i];
+  const e = G.props[i];
+  const cl = largo ? 'boton' : 'boton chico';
+  return (
+    <>
+      {c.tipo === 'propiedad' && puedeConstruir(G, yo, i) && (
+        <button className={cl} title={`Construir (${plata(c.precioCasa)})`} onClick={() => m.construir(i)}>
+          +{e.casas === 4 ? '🏨' : '🏠'}
+          {largo && ` Construir (${plata(c.precioCasa)})`}
+        </button>
+      )}
+      {puedeVender(G, yo, i) && (
+        <button className={cl} title="Vender al banco a mitad de precio" onClick={() => m.venderCasa(i)}>
+          −{e.casas === 5 ? '🏨' : '🏠'}
+          {largo && ' Vender'}
+        </button>
+      )}
+      {puedeHipotecar(G, yo, i) && (
+        <button className={cl} title={`Hipotecar (+${plata(valorHipoteca(i))})`} onClick={() => m.hipotecar(i)}>
+          Hipotecar{largo && ` (+${plata(valorHipoteca(i))})`}
+        </button>
+      )}
+      {puedeDeshipotecar(G, yo, i) && (
+        <button className={cl} title={`Levantar hipoteca (${plata(costoDeshipotecar(i))})`} onClick={() => m.deshipotecar(i)}>
+          Levantar{largo && ` hipoteca (${plata(costoDeshipotecar(i))})`}
+        </button>
+      )}
+    </>
+  );
+}
+
+function MisPropiedades({ G, yo, m, onAmpliar }: { G: EstadoMagnate; yo: string; m: Moves; onAmpliar: (pos: number) => void }) {
   const mias = COMPRABLES.filter((i) => G.props[i].dueno === yo);
   const administrar = !G.subasta;
+  const [modo, setModo] = useState<'lista' | 'cartas'>(() => {
+    const g = typeof localStorage !== 'undefined' ? localStorage.getItem(CLAVE_VISTA_PROPS) : null;
+    return g === 'cartas' ? 'cartas' : 'lista';
+  });
+  const cambiarModo = (v: 'lista' | 'cartas') => {
+    setModo(v);
+    try {
+      localStorage.setItem(CLAVE_VISTA_PROPS, v);
+    } catch {
+      /* sin localStorage */
+    }
+  };
   return (
     <section className="mg-caja">
-      <h3>Tus propiedades ({mias.length})</h3>
+      <h3>
+        Tus propiedades ({mias.length})
+        <span className="espacio" />
+        <span className="mgc-selector" role="group" aria-label="Ver propiedades como">
+          <button className={'boton chico' + (modo === 'lista' ? ' primario' : '')} aria-pressed={modo === 'lista'} onClick={() => cambiarModo('lista')}>
+            Lista
+          </button>
+          <button className={'boton chico' + (modo === 'cartas' ? ' primario' : '')} aria-pressed={modo === 'cartas'} onClick={() => cambiarModo('cartas')}>
+            Cartas
+          </button>
+        </span>
+      </h3>
       {mias.length === 0 && <p className="tenue">Todavía no tenés ninguna.</p>}
-      <ul className="mg-props">
-        {mias.map((i) => {
-          const c = CASILLAS[i];
-          const e = G.props[i];
-          return (
-            <li key={i} className={e.hipotecada ? 'hipotecada' : ''}>
-              <span className="mg-punto" style={{ background: c.tipo === 'propiedad' ? COLOR_GRUPO[c.grupo as Grupo] : '#cbd5e1' }} />
-              <span className="n">
-                {c.nombre}
-                {e.casas > 0 && <small> · {e.casas === 5 ? 'hotel' : `${e.casas} casa${e.casas > 1 ? 's' : ''}`}</small>}
-                {e.hipotecada && <small> · hipotecada</small>}
-              </span>
-              {administrar && (
-                <span className="b">
-                  {c.tipo === 'propiedad' && puedeConstruir(G, yo, i) && (
-                    <button className="boton chico" title={`Construir (${plata(c.precioCasa)})`} onClick={() => m.construir(i)}>
-                      +{e.casas === 4 ? '🏨' : '🏠'}
-                    </button>
-                  )}
-                  {puedeVender(G, yo, i) && (
-                    <button className="boton chico" title="Vender al banco a mitad de precio" onClick={() => m.venderCasa(i)}>
-                      −{e.casas === 5 ? '🏨' : '🏠'}
-                    </button>
-                  )}
-                  {puedeHipotecar(G, yo, i) && (
-                    <button className="boton chico" title={`Hipotecar (+${plata(valorHipoteca(i))})`} onClick={() => m.hipotecar(i)}>
-                      Hipotecar
-                    </button>
-                  )}
-                  {puedeDeshipotecar(G, yo, i) && (
-                    <button className="boton chico" title={`Levantar hipoteca (${plata(costoDeshipotecar(i))})`} onClick={() => m.deshipotecar(i)}>
-                      Levantar
-                    </button>
-                  )}
+      {modo === 'cartas' ? (
+        <>
+          <CartasPropias posiciones={mias} props={G.props} onElegir={onAmpliar} />
+          {mias.length > 0 && <p className="tenue chico">Tocá una carta para verla en grande y administrarla.</p>}
+        </>
+      ) : (
+        <ul className="mg-props">
+          {mias.map((i) => {
+            const c = CASILLAS[i];
+            const e = G.props[i];
+            return (
+              <li key={i} className={e.hipotecada ? 'hipotecada' : ''}>
+                <span className="mg-punto" style={{ background: c.tipo === 'propiedad' ? COLOR_GRUPO[c.grupo as Grupo] : '#cbd5e1' }} />
+                <span className="n">
+                  {c.nombre}
+                  {e.casas > 0 && <small> · {e.casas === 5 ? 'hotel' : `${e.casas} casa${e.casas > 1 ? 's' : ''}`}</small>}
+                  {e.hipotecada && <small> · hipotecada</small>}
                 </span>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+                {administrar && (
+                  <span className="b">
+                    <BotonesAdmin G={G} yo={yo} i={i} m={m} />
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
       {mias.some((i) => CASILLAS[i].tipo === 'propiedad') && (
         <p className="tenue chico">Podés construir, vender e hipotecar en cualquier momento, también en el turno de otro. Se construye parejo y con todo el grupo sin hipotecas.</p>
       )}
